@@ -428,11 +428,30 @@ não liga nem desliga uma pela outra. Existe em todos os ambientes, sem simulado
 e nunca chega ao cidadão. Desligar esconde as telas e recusa boletim,
 ovitrampa, LIRAa e bloqueio novos (inclusive os que chegam do app); o que foi
 gravado fica, e o bloqueio automático a partir da notificação para. Os papéis
-"Coordenação de endemias" e "Laboratório de entomologia", a unidade "Vigilância
+"Coordenação de vigilância ambiental" e "Laboratório de entomologia", a unidade "Vigilância
 ambiental e zoonoses", o local de estoque e os produtos são da cidade, no
 dashboard; nenhum dado de cidadão nem endereço de caso passa por aqui. Ordem de
 deploy: api → dashboard → maintenance; contra um api sem o 35a, a chave só não
 aparece.
+
+**Centro de zoonoses (módulo 35b).** O interruptor `zoonoses` ("Centro de
+zoonoses") liga, no dashboard, o grupo "Zoonoses" (animais, campanhas e
+vacinação antirrábica, demandas, observação do animal agressor, leishmaniose,
+canil e gatil, relatórios e parâmetros), no wpda a pergunta de zoonoses na
+ouvidoria, e no app de campo animal, vacinação, coleta de leishmaniose e
+coleira. Exige `territory_registry` ligado e utilizável; sem ele, ou com ele
+ligado e incompleto, a linha diz "cadastro individual e domiciliar
+(territory_registry) desligado ou incompleto". Não depende de `vector_control`
+e não o liga nem desliga; a aba não liga nem desliga uma chave pela outra.
+Existe em todos os ambientes, sem simulado. Desligar esconde as telas e recusa
+registros novos, inclusive os que chegam do app; o que foi gravado fica. Ligar
+ou desligar chega aos aparelhos como `reset: true`. Gate de go-live: nenhum
+aparelho com app anterior ao 35a numa cidade com `zoonoses` ligado (contrato
+§11). A "Equipe de zoonoses", o médico veterinário (perfil profissional CBO
+223305 com CRMV), a unidade "Vigilância ambiental e zoonoses", a vacina e a
+coleira são da cidade, no dashboard; nenhum dado de animal, tutor, microchip ou
+endereço passa por aqui. Ordem de deploy: contracts → api → dashboard, wpda e
+maintenance → campo; contra um api sem o 35b, a chave só não aparece.
 
 **Mapas de campo (módulo 24c).** A tela **Mapas de campo**, no trilho, é da
 plataforma: o app de campo trabalha offline com um arquivo de mapa por

@@ -154,7 +154,9 @@ const FEATURE_LABELS: Record<string, string> = {
   home_visits: "Visita domiciliar e territorial",
   collective_activities: "Atividade coletiva",
   // Módulo 35a (ADR 0054): vector_control exige home_visits (missing: home_visits_disabled, acima). Todos os ambientes, sem simulado; nunca chega ao cidadão.
-  vector_control: "Vigilância ambiental (endemias)"
+  vector_control: "Vigilância ambiental (endemias)",
+  // Módulo 35b (ADR 0054): zoonoses exige territory_registry (missing: territory_registry_disabled, acima) e não depende de vector_control. Todos os ambientes, sem simulado.
+  zoonoses: "Centro de zoonoses"
 };
 
 export function featureLabel(key: string): string | null {

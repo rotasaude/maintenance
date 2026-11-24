@@ -2816,3 +2816,123 @@ describe("FeaturesTab — vigilância ambiental de endemias (módulo 35a)", () =
     expect(document.body.textContent).not.toMatch(/SIMULADO|undefined|null/);
   });
 });
+
+describe("FeaturesTab — centro de zoonoses (módulo 35b)", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+  beforeEach(() => { fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock); });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const REGISTRY_PHRASE = "cadastro individual e domiciliar (territory_registry) desligado ou incompleto";
+  const TR_ON: Feature = { key: "territory_registry",
+    description: "Cadastro territorial: microáreas, domicílios, famílias e cadastro individual com fichas LEDI de cadastro",
+    enabled: true, usable: true, missing: [], changedAt: "2026-11-23T12:00:00Z", changedBy: "dev@local" };
+  const VC_OFF: Feature = { key: "vector_control",
+    description: "Boletim do agente na visita, quarteirões, ciclos, ovitrampas, LIRAa e bloqueio de transmissão",
+    enabled: false, usable: false, missing: [], changedAt: null, changedBy: null };
+  const ZO_OFF: Feature = { key: "zoonoses",
+    description: "Animal com tutor, vacinação antirrábica, demandas da ouvidoria, observação do agressor, leishmaniose canina e canil", // Q27
+    enabled: false, usable: false, missing: [], changedAt: null, changedBy: null };
+  const ZO_ON: Feature = { ...ZO_OFF, enabled: true, usable: true, changedAt: "2026-11-23T13:00:00Z", changedBy: "dev@local" };
+  const ZO_BLOCKED: Feature = { ...ZO_ON, usable: false, missing: [ "territory_registry_disabled" ] };
+
+  function mockWithMutation(initial: Feature[], after: Feature[], requested: Feature) {
+    let listed = initial;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      const body = bodyOf([ url, init ]);
+      if (body.query.includes("mutation SetCityFeature")) {
+        listed = after;
+        return Promise.resolve(reply(200, { data: { setCityFeature: { ok: true, errors: [], feature: requested } } }));
+      }
+      return Promise.resolve(featuresReply(listed, { recordMode: "record" }));
+    });
+  }
+
+  it("aparece com o nome em português e a descrição do api", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(featuresReply([ ZO_OFF ], { recordMode: "record" })));
+    renderTab();
+
+    expect(await screen.findByText("zoonoses")).not.toBeNull();
+    expect(screen.getByText("Centro de zoonoses")).not.toBeNull();
+    expect(screen.getByText(ZO_OFF.description)).not.toBeNull();
+    expect(screen.getAllByText("desligada")).toHaveLength(1);
+    expect(document.body.textContent).not.toMatch(/undefined|null/);
+  });
+
+  it("com o cadastro utilizável: liga utilizável", async () => {
+    const user = userEvent.setup();
+    mockWithMutation([ TR_ON, ZO_OFF ], [ TR_ON, ZO_ON ], ZO_ON);
+    renderTab();
+
+    await user.click(await screen.findByRole("button", { name: "ligar" }));
+    await user.click(screen.getByRole("button", { name: "confirmar: ligar zoonoses" }));
+    expect((await screen.findByRole("status")).textContent).toBe("zoonoses ligada e utilizável.");
+    expect(bodyOf(calls(fetchMock, "mutation SetCityFeature")[0]).variables)
+      .toEqual({ citySlug: "sp", key: "zoonoses", enabled: true });
+    expect(screen.queryByText("ligada, falta pré-requisito")).toBeNull();
+  });
+
+  it("sem o cadastro: ligada, falta o cadastro", async () => {
+    const user = userEvent.setup();
+    mockWithMutation([ ZO_OFF ], [ ZO_BLOCKED ], ZO_BLOCKED);
+    renderTab();
+
+    await user.click(await screen.findByRole("button", { name: "ligar" }));
+    await user.click(screen.getByRole("button", { name: "confirmar: ligar zoonoses" }));
+    await waitFor(() => expect(calls(fetchMock, "mutation SetCityFeature")).toHaveLength(1));
+    expect(bodyOf(calls(fetchMock, "mutation SetCityFeature")[0]).variables)
+      .toEqual({ citySlug: "sp", key: "zoonoses", enabled: true });
+    expect((await screen.findByRole("status")).textContent).toBe(
+      `zoonoses ligada, mas ainda não utilizável — falta: ${REGISTRY_PHRASE}.`
+    );
+    expect(screen.getByText("ligada, falta pré-requisito")).not.toBeNull();
+    expect(screen.queryByText("ligada e utilizável")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/undefined|apaga|exclu/i);
+  });
+
+  it("desligar territory_registry com zoonoses ligada: só a chave pedida; o zoonoses fica faltando o cadastro", async () => {
+    const user = userEvent.setup();
+    const TR_OFF_NOW: Feature = { ...TR_ON, enabled: false, usable: false, changedAt: "2026-11-23T15:00:00Z" };
+    mockWithMutation([ TR_ON, ZO_ON ], [ TR_OFF_NOW, ZO_BLOCKED ], TR_OFF_NOW);
+    renderTab();
+
+    await user.click((await screen.findAllByRole("button", { name: "desligar" }))[0]);
+    await user.click(screen.getByRole("button", { name: "confirmar: desligar territory_registry" }));
+    await waitFor(() => expect(screen.getByText(REGISTRY_PHRASE)).not.toBeNull());
+    expect(calls(fetchMock, "mutation SetCityFeature")).toHaveLength(1);
+    expect(bodyOf(calls(fetchMock, "mutation SetCityFeature")[0]).variables)
+      .toEqual({ citySlug: "sp", key: "territory_registry", enabled: false });
+    expect((await screen.findByRole("status")).textContent).toBe("territory_registry desligada.");
+    expect(screen.getByText("ligada, falta pré-requisito")).not.toBeNull();
+    expect(screen.queryByText("ligada e utilizável")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/apaga|exclu/i);
+  });
+
+  it("sem cascata com a vigilância: vector_control desligada não bloqueia; desligar zoonoses manda só zoonoses", async () => {
+    const user = userEvent.setup();
+    const ZO_OFF_NOW: Feature = { ...ZO_OFF, changedAt: "2026-11-23T16:00:00Z", changedBy: "dev@local" };
+    mockWithMutation([ TR_ON, VC_OFF, ZO_ON ], [ TR_ON, VC_OFF, ZO_OFF_NOW ], ZO_OFF_NOW);
+    renderTab();
+
+    const buttons = await screen.findAllByRole("button", { name: "desligar" });
+    expect(screen.getAllByText("ligada e utilizável")).toHaveLength(2);
+    expect(screen.getAllByText("desligada")).toHaveLength(1);
+    await user.click(buttons[1]);
+    await user.click(screen.getByRole("button", { name: "confirmar: desligar zoonoses" }));
+    expect((await screen.findByRole("status")).textContent).toBe("zoonoses desligada.");
+    expect(calls(fetchMock, "mutation SetCityFeature")).toHaveLength(1);
+    expect(bodyOf(calls(fetchMock, "mutation SetCityFeature")[0]).variables)
+      .toEqual({ citySlug: "sp", key: "zoonoses", enabled: false });
+    await waitFor(() => expect(screen.getAllByText("desligada")).toHaveLength(2));
+    expect(screen.getByText("Vigilância ambiental (endemias)")).not.toBeNull();
+  });
+
+  it("zoonoses ligada: nenhum aviso de simulado", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(featuresReply([ TR_ON, ZO_ON ], { recordMode: "record" })));
+    renderTab();
+
+    expect(await screen.findByText("zoonoses")).not.toBeNull();
+    expect(screen.getAllByText("ligada e utilizável")).toHaveLength(2);
+    expect(screen.queryAllByRole("note")).toHaveLength(0);
+    expect(document.body.textContent).not.toMatch(/SIMULADO|undefined|null/);
+  });
+});

@@ -402,3 +402,17 @@ describe("módulo 35a", () => {
     expect(missingText("territory_registry_disabled")).toBe("cadastro individual e domiciliar (territory_registry) desligado ou incompleto");
   });
 });
+
+describe("módulo 35b", () => {
+  it("módulo 35b: nome; frase do cadastro; missing desconhecido cru", () => {
+    expect(featureLabel("zoonoses")).toBe("Centro de zoonoses");
+    expect(missingText("territory_registry_disabled")).toBe("cadastro individual e domiciliar (territory_registry) desligado ou incompleto");
+    expect(missingSummary([ "territory_registry_disabled" ])).toBe("cadastro individual e domiciliar (territory_registry) desligado ou incompleto");
+    expect(missingText("environmental_unit_missing")).toBe("environmental_unit_missing");
+  });
+
+  it("os nomes do 35a não mudam", () => {
+    expect(featureLabel("vector_control")).toBe("Vigilância ambiental (endemias)");
+    expect(missingText("home_visits_disabled")).toBe("visita domiciliar e territorial (home_visits) desligada ou incompleta");
+  });
+});
