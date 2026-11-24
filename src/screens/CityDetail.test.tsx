@@ -52,6 +52,19 @@ describe("CityDetail", () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
+  it("o cabeçalho não estoura a largura do celular: coluna minmax(0, 1fr) e quebra de texto longo nos <dd>", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(HEADER_REPLY.clone()));
+    renderDetail();
+
+    const dd = (await screen.findByText("sp")).closest("dd") as HTMLElement;
+    const dl = dd.closest("dl") as HTMLElement;
+    expect(dl.style.gridTemplateColumns).toBe("max-content minmax(0, 1fr)");
+    expect(dl.style.overflowWrap).toBe("anywhere");
+    const channelDl = screen.getByText("+55 11 90000-0000").closest("dl") as HTMLElement;
+    expect(channelDl.style.gridTemplateColumns).toBe("max-content minmax(0, 1fr)");
+    expect(channelDl.style.overflowWrap).toBe("anywhere");
+  });
+
   it("carrega só o topo (plataforma + canal) ao abrir; cada aba consulta só quando aberta", async () => {
     fetchMock.mockImplementation(() => Promise.resolve(HEADER_REPLY.clone()));
 

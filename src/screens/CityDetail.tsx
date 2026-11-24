@@ -81,7 +81,8 @@ const TABS: { key: TabKey; label: string }[] = [
 
 const dlStyle: CSSProperties = {
   display: "grid",
-  gridTemplateColumns: "max-content 1fr",
+  gridTemplateColumns: "max-content minmax(0, 1fr)",
+  overflowWrap: "anywhere", // herdado pelos <dd>: ids e datas longos quebram em 375 px
   columnGap: 12,
   rowGap: 6,
   margin: 0,
