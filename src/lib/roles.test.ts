@@ -25,6 +25,10 @@ describe("roleLabel", () => {
     expect(roleLabel("vector_lab")).toBe("Laboratório de entomologia");
   });
 
+  it("viewer sem o código no rótulo", () => {
+    expect(roleLabel("viewer")).toBe("Leitura");
+  });
+
   it("papel desconhecido aparece cru", () => {
     expect(roleLabel("future_role")).toBe("future_role");
   });
