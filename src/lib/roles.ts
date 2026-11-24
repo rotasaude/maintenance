@@ -1,8 +1,8 @@
-// Rótulos dos papéis da cidade (Membership::ROLES no api), os mesmos do dashboard
-// (INVITE_ROLES em apps/dashboard/src/lib/team.ts). Papel desconhecido (api mais
+// Rótulos dos papéis da cidade (Membership::ROLES no api), os do dashboard
+// (INVITE_ROLES em apps/dashboard/src/lib/team.ts), menos o código no viewer. Papel desconhecido (api mais
 // novo que a tela) aparece cru, nunca vazio.
 export const ROLE_LABELS: Record<string, string> = {
-  viewer: "Leitura (viewer)",
+  viewer: "Leitura",
   analyst: "Análise",
   protocol_author: "Autor de protocolo",
   protocol_publisher: "Publicador de protocolo",
