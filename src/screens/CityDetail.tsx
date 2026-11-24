@@ -9,6 +9,7 @@ import { EmptyState } from "../components/EmptyState";
 import { DataTable } from "../components/DataTable";
 import { Tag } from "../components/Tag";
 import { Button } from "../components/Button";
+import { roleLabel } from "../lib/roles";
 import { STATUS_LABELS } from "./Cities";
 import { ProtocolsTab } from "./ProtocolsTab";
 import { AnalyticsTab } from "./AnalyticsTab";
@@ -274,7 +275,7 @@ export function CityDetail({ slug, onBack }: { slug: string; onBack(): void }) {
               <DataTable
                 columns={[
                   { key: "login", label: "Login" },
-                  { key: "roles", label: "Papéis", render: (row) => row.roles.join(", ") || "—" },
+                  { key: "roles", label: "Papéis", render: (row) => row.roles.map(roleLabel).join(", ") || "—" },
                   { key: "active", label: "Ativa", render: (row) => (row.active ? "sim" : "não") },
                   { key: "mfaEnrolled", label: "MFA", render: (row) => (row.mfaEnrolled ? "sim" : "não") }
                 ]}

@@ -65,6 +65,25 @@ describe("CityDetail", () => {
     expect(channelDl.style.overflowWrap).toBe("anywhere");
   });
 
+  it("a aba Contas mostra o rótulo do papel; papel desconhecido aparece cru", async () => {
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
+      const body = JSON.parse(init?.body as string);
+      if (body.query.includes("query CityAccounts")) {
+        return Promise.resolve(reply(200, { data: { city: { slug: "sp", accounts: [
+          { login: "vet1", roles: [ "zoonoses_team", "endemic_coordinator" ], active: true, mfaEnrolled: true },
+          { login: "new1", roles: [ "future_role" ], active: true, mfaEnrolled: false }
+        ] } } }));
+      }
+      return Promise.resolve(HEADER_REPLY.clone());
+    });
+    renderDetail();
+
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Contas" }));
+    expect(await screen.findByText("Equipe de zoonoses, Coordenação de vigilância ambiental")).not.toBeNull();
+    expect(screen.getByText("future_role")).not.toBeNull();
+    expect(document.body.textContent).not.toMatch(/zoonoses_team|endemic_coordinator|undefined|null/);
+  });
+
   it("carrega só o topo (plataforma + canal) ao abrir; cada aba consulta só quando aberta", async () => {
     fetchMock.mockImplementation(() => Promise.resolve(HEADER_REPLY.clone()));
 
