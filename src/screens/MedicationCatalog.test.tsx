@@ -43,7 +43,7 @@ function renderScreen() {
   function wrapper({ children }: { children: ReactNode }) {
     return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   }
-  return render(<MedicationCatalog />, { wrapper });
+  return { ...render(<MedicationCatalog />, { wrapper }), client };
 }
 
 describe("MedicationCatalog", () => {
@@ -213,5 +213,375 @@ describe("MedicationCatalog", () => {
     await user.click(screen.getByRole("button", { name: "confirmar: importar as listas da Anvisa agora" }));
     await screen.findByRole("status");
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+// --- OBM (módulo 27b; Q12, Q47; pré-voo F-05..F-10, F-24) ---
+const OBM_SECTION = "OBM — VMP e apresentações (AMPP)";
+const OBM_CSV = "ampp,vmp,descricao\n1234567890123,9876543210987,DIPIRONA 500 MG\n";
+const OBM_B64 = btoa(OBM_CSV);
+const FILE_NAME = "obm-oficial-2026-11.csv";
+
+function obmFile(size?: number): File {
+  const file = new File([ OBM_CSV ], FILE_NAME, { type: "text/csv" });
+  if (size !== undefined) Object.defineProperty(file, "size", { value: size });
+  return file;
+}
+
+const OBM_OK = {
+  ok: true, added: 1203, changed: 7, deactivated: 2, vmpLinked: 980, unmatched: 14, errors: [], rejectedLines: null
+};
+function obmReply(payload: unknown) {
+  return reply(200, { data: { importObmCatalog: payload } });
+}
+function obmRefusal(errors: unknown[], rejectedLines: unknown = null) {
+  return obmReply({
+    ok: false, added: null, changed: null, deactivated: null, vmpLinked: null, unmatched: null, errors, rejectedLines
+  });
+}
+
+async function chooseAndType(user: ReturnType<typeof userEvent.setup>, file: File | null, code: string) {
+  const section = await screen.findByRole("region", { name: OBM_SECTION });
+  if (file) await user.upload(within(section).getByLabelText("Arquivo oficial do OBM"), file);
+  const field = within(section).getByLabelText("Código") as HTMLInputElement;
+  await user.clear(field);
+  if (code) await user.type(field, code);
+  return { section, field };
+}
+
+describe("MedicationCatalog — OBM", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  it("a seção: arquivo .csv, campo Código com a ajuda do step-up, botão Importar OBM, sem alerta", async () => {
+    route(fetchMock, { "query MedicationCatalog": () => catalogReply() });
+    renderScreen();
+    const section = await screen.findByRole("region", { name: OBM_SECTION });
+    const input = within(section).getByLabelText("Arquivo oficial do OBM") as HTMLInputElement;
+    expect(input.type).toBe("file");
+    expect(input.accept).toBe(".csv,text/csv");
+    expect(within(section).getByText("Se acabou de entrar, espere o próximo código.")).not.toBeNull();
+    expect(within(section).getByRole("button", { name: "Importar OBM" })).not.toBeNull();
+    expect(section.querySelector("form")).toBeNull();
+    expect(screen.getByText(/O OBM traz o VMP de cada medicamento e as apresentações \(AMPP\) de cada fabricante, usados no envio à BNAFAR\. O portal não tem download automático: importe o arquivo oficial\./)).not.toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    // A lista de revisão só é pedida depois do clique.
+    expect(calls(fetchMock, "query ObmUnmatched")).toHaveLength(0);
+  });
+
+  it("OBM: TOTP conferido antes, um pedido, recusa no campo, código limpo, arquivo grande recusado", async () => {
+    const user = userEvent.setup();
+    route(fetchMock, {
+      "query MedicationCatalog": () => catalogReply(),
+      "mutation ImportObmCatalog": () => obmRefusal([ { path: "code", message: "código inválido" } ])
+    });
+    renderScreen();
+
+    // Sem arquivo: nada sai.
+    let { section, field } = await chooseAndType(user, null, "123456");
+    await user.click(within(section).getByRole("button", { name: "Importar OBM" }));
+    expect(within(section).getByRole("alert").textContent).toBe("escolha o arquivo oficial do OBM");
+    expect(calls(fetchMock, "mutation ImportObmCatalog")).toHaveLength(0);
+
+    // Código curto: nada sai; a recusa local fica no campo, sem o aviso de bloqueio.
+    ({ section, field } = await chooseAndType(user, obmFile(), "12345"));
+    await user.click(within(section).getByRole("button", { name: "Importar OBM" }));
+    expect(within(section).getByRole("alert").textContent).toBe("informe o código do autenticador");
+    expect(within(section).queryByText("Tentativas erradas contam para o bloqueio da conta.")).toBeNull();
+    expect(calls(fetchMock, "mutation ImportObmCatalog")).toHaveLength(0);
+
+    // Arquivo e código: um pedido, exatamente { fileBase64, code }; o código esvazia.
+    await user.type(field, "6");
+    await user.click(within(section).getByRole("button", { name: "Importar OBM" }));
+    await waitFor(() => expect(calls(fetchMock, "mutation ImportObmCatalog")).toHaveLength(1));
+    const sent = bodyOf(calls(fetchMock, "mutation ImportObmCatalog")[0]);
+    expect(Object.keys(sent.variables).sort()).toEqual([ "code", "fileBase64" ]);
+    expect(sent.variables).toEqual({ fileBase64: OBM_B64, code: "123456" });
+    expect(field.value).toBe("");
+
+    // Recusa do TOTP: no campo, com o aviso de bloqueio.
+    expect((await within(section).findByRole("alert")).textContent).toBe("código inválido");
+    expect(within(section).getByText("Tentativas erradas contam para o bloqueio da conta.")).not.toBeNull();
+
+    // Arquivo grande: recusado antes, nenhuma chamada nova, e o código esvazia.
+    ({ section, field } = await chooseAndType(user, obmFile(5_000_001), "654321"));
+    await user.click(within(section).getByRole("button", { name: "Importar OBM" }));
+    expect(within(section).getByRole("alert").textContent).toBe("o arquivo passa de 5 MB");
+    expect(calls(fetchMock, "mutation ImportObmCatalog")).toHaveLength(1);
+    expect(field.value).toBe("");
+  });
+
+  it("documento: uma mutation, um campo de raiz, sem fragmento nem __typename, variável $fileBase64; o nome do arquivo não sai", async () => {
+    const user = userEvent.setup();
+    route(fetchMock, {
+      "query MedicationCatalog": () => catalogReply(),
+      "mutation ImportObmCatalog": () => obmReply(OBM_OK)
+    });
+    renderScreen();
+    const { section } = await chooseAndType(user, obmFile(), "123456");
+    await user.click(within(section).getByRole("button", { name: "Importar OBM" }));
+    await waitFor(() => expect(calls(fetchMock, "mutation ImportObmCatalog")).toHaveLength(1));
+    const call = calls(fetchMock, "mutation ImportObmCatalog")[0];
+    const { query } = bodyOf(call);
+    expect(query.match(/\bmutation\b/g)).toHaveLength(1);
+    expect(query).toContain("importObmCatalog(fileBase64: $fileBase64, code: $code)");
+    expect(query).toContain("$fileBase64: String!");
+    expect(query).not.toContain("fragment");
+    expect(query).not.toContain("__typename");
+    expect(query).not.toContain("query ");
+    expect((call[1] as RequestInit).body as string).not.toContain(FILE_NAME);
+    expect(String(call[0])).not.toContain(OBM_B64);
+    expect(String(call[0])).not.toContain("123456");
+  });
+
+  it("borda do teto: 5.000.000 bytes sai; 5.000.001 é recusado sem fetch", async () => {
+    const user = userEvent.setup();
+    route(fetchMock, {
+      "query MedicationCatalog": () => catalogReply(),
+      "mutation ImportObmCatalog": () => obmReply(OBM_OK)
+    });
+    renderScreen();
+    let { section } = await chooseAndType(user, obmFile(5_000_001), "123456");
+    await user.click(within(section).getByRole("button", { name: "Importar OBM" }));
+    expect(within(section).getByRole("alert").textContent).toBe("o arquivo passa de 5 MB");
+    expect(calls(fetchMock, "mutation ImportObmCatalog")).toHaveLength(0);
+
+    ({ section } = await chooseAndType(user, obmFile(5_000_000), "123456"));
+    await user.click(within(section).getByRole("button", { name: "Importar OBM" }));
+    await waitFor(() => expect(calls(fetchMock, "mutation ImportObmCatalog")).toHaveLength(1));
+  });
+
+  it("o duplo clique manda uma mutation", async () => {
+    const user = userEvent.setup();
+    route(fetchMock, {
+      "query MedicationCatalog": () => catalogReply(),
+      "mutation ImportObmCatalog": () => new Promise<Response>(() => {})
+    });
+    renderScreen();
+    const { section } = await chooseAndType(user, obmFile(), "123456");
+    await user.dblClick(within(section).getByRole("button", { name: "Importar OBM" }));
+    await waitFor(() => expect(calls(fetchMock, "mutation ImportObmCatalog")).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls(fetchMock, "mutation ImportObmCatalog")).toHaveLength(1);
+  });
+
+  it("durante a importação do OBM, os botões das três importações ficam desabilitados; depois, o resultado e as releituras", async () => {
+    const user = userEvent.setup();
+    let finish: (r: Response) => void = () => {};
+    route(fetchMock, {
+      "query MedicationCatalog": () => catalogReply(),
+      "mutation ImportObmCatalog": () => new Promise<Response>((resolve) => { finish = resolve; })
+    });
+    renderScreen();
+    const { section } = await chooseAndType(user, obmFile(), "123456");
+    await user.click(within(section).getByRole("button", { name: "Importar OBM" }));
+
+    expect((await screen.findByRole("status")).textContent).toBe("importando… pode levar alguns minutos — não feche esta aba");
+    expect((screen.getByRole("button", { name: "importar o CATMAT" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "importar as listas da Anvisa" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(section).getByRole("button", { name: "…" }) as HTMLButtonElement).disabled).toBe(true);
+
+    const before = calls(fetchMock, "query MedicationCatalog").length;
+    finish(obmReply(OBM_OK));
+    expect(await within(section).findByText(
+      "OBM importado: 1.203 entraram, 7 mudaram, 2 desativadas, 980 medicamentos ligados ao VMP. " +
+      "O AMPP passa a ser escolhido entre as apresentações de cada VMP. " +
+      "14 apresentações sem item no catálogo vão para a lista de revisão."
+    )).not.toBeNull();
+    await waitFor(() => expect(calls(fetchMock, "query MedicationCatalog").length).toBeGreaterThan(before));
+    expect((screen.getByRole("button", { name: "importar o CATMAT" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((within(section).getByRole("button", { name: "Importar OBM" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("durante a importação do CATMAT, o Importar OBM fica desabilitado", async () => {
+    const user = userEvent.setup();
+    route(fetchMock, {
+      "query MedicationCatalog": () => catalogReply(),
+      "mutation ImportMedicationCatalog": () => new Promise<Response>(() => {})
+    });
+    renderScreen();
+    await user.click(await screen.findByRole("button", { name: "importar o CATMAT" }));
+    await user.click(screen.getByRole("button", { name: "confirmar: importar o CATMAT agora" }));
+    await screen.findByRole("status");
+    const section = screen.getByRole("region", { name: OBM_SECTION });
+    expect((within(section).getByRole("button", { name: "Importar OBM" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("ok: false com suspicious_drop: a frase do OBM, na seção", async () => {
+    const user = userEvent.setup();
+    route(fetchMock, {
+      "query MedicationCatalog": () => catalogReply(),
+      "mutation ImportObmCatalog": () => obmRefusal([ { path: "file", message: "suspicious_drop" } ])
+    });
+    renderScreen();
+    const { section, field } = await chooseAndType(user, obmFile(), "123456");
+    await user.click(within(section).getByRole("button", { name: "Importar OBM" }));
+    expect((await within(section).findByRole("alert")).textContent)
+      .toBe("o arquivo do OBM veio com menos da metade das apresentações ativas — nada mudou; confira a fonte");
+    expect(within(section).queryByText("Tentativas erradas contam para o bloqueio da conta.")).toBeNull();
+    expect(field.value).toBe("");
+    expect(within(section).queryByRole("list", { name: "linhas recusadas" })).toBeNull();
+  });
+
+  it("arquivo recusado com linhas: a lista sob a recusa, sem ', coluna' quando nula, código desconhecido cru", async () => {
+    const user = userEvent.setup();
+    route(fetchMock, {
+      "query MedicationCatalog": () => catalogReply(),
+      "mutation ImportObmCatalog": () => obmRefusal([ { path: "file", message: "invalid_file" } ], [
+        { line: 12, column: "ampp", code: "invalid" },
+        { line: 40, column: null, code: "weird_thing" }
+      ])
+    });
+    renderScreen();
+    const { section } = await chooseAndType(user, obmFile(), "123456");
+    await user.click(within(section).getByRole("button", { name: "Importar OBM" }));
+    expect((await within(section).findByRole("alert")).textContent)
+      .toBe("o arquivo do OBM está inválido (UTF-8, cabeçalho, AMPP ou VMP) — nada mudou");
+    const list = within(section).getByRole("list", { name: "linhas recusadas" });
+    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "linha 12, coluna ampp: valor fora do formato",
+      "linha 40: weird_thing"
+    ]);
+    expect(document.body.textContent).not.toMatch(/undefined|null/);
+  });
+
+  it("file_too_large do api e HTTP 413: a frase dos 5 MB", async () => {
+    const user = userEvent.setup();
+    let answer: () => Response = () => obmRefusal([ { path: "file", message: "file_too_large" } ]);
+    route(fetchMock, {
+      "query MedicationCatalog": () => catalogReply(),
+      "mutation ImportObmCatalog": () => answer()
+    });
+    renderScreen();
+    let { section } = await chooseAndType(user, obmFile(), "123456");
+    await user.click(within(section).getByRole("button", { name: "Importar OBM" }));
+    expect((await within(section).findByRole("alert")).textContent).toBe("o arquivo passa de 5 MB");
+
+    answer = () => new Response("", { status: 413 });
+    ({ section } = await chooseAndType(user, obmFile(), "654321"));
+    await user.click(within(section).getByRole("button", { name: "Importar OBM" }));
+    await waitFor(() => expect(calls(fetchMock, "mutation ImportObmCatalog")).toHaveLength(2));
+    expect((await within(section).findByRole("alert")).textContent).toBe("o arquivo passa de 5 MB");
+  });
+
+  it("recusa do envelope (payload nulo): o código e a mensagem do api, na seção", async () => {
+    const user = userEvent.setup();
+    route(fetchMock, {
+      "query MedicationCatalog": () => catalogReply(),
+      "mutation ImportObmCatalog": () => reply(200, {
+        data: { importObmCatalog: null },
+        errors: [ { message: "sessão sem permissão de escrita", path: [ "importObmCatalog" ], extensions: { code: "FORBIDDEN" } } ]
+      })
+    });
+    renderScreen();
+    const { section } = await chooseAndType(user, obmFile(), "123456");
+    await user.click(within(section).getByRole("button", { name: "Importar OBM" }));
+    expect((await within(section).findByRole("alert")).textContent).toBe("FORBIDDEN — sessão sem permissão de escrita");
+  });
+
+  it("api antigo: a frase do 27b, o catálogo continua", async () => {
+    const user = userEvent.setup();
+    const undefinedField = (field: string, type: string) => reply(200, {
+      errors: [ { message: `Field '${field}' doesn't exist on type '${type}'`, extensions: { code: "undefinedField" } } ]
+    });
+    route(fetchMock, {
+      "query MedicationCatalog": () => catalogReply(),
+      "mutation ImportObmCatalog": () => undefinedField("importObmCatalog", "Mutation"),
+      "query ObmUnmatched": () => undefinedField("obmUnmatched", "MedicationCatalog"),
+      "mutation ImportAnvisaLists": () => reply(200, { data: { importAnvisaLists: {
+        ok: true, antimicrobials: 118, controlled: 402, errors: []
+      } } })
+    });
+    renderScreen();
+    const { section } = await chooseAndType(user, obmFile(), "123456");
+    await user.click(within(section).getByRole("button", { name: "Importar OBM" }));
+    const OLD = "esta API ainda não tem a carga OBM — o api do módulo 27b precisa subir antes do maintenance";
+    expect((await within(section).findByRole("alert")).textContent).toBe(OLD);
+
+    await user.click(within(section).getByRole("button", { name: "mostrar as apresentações sem correspondência" }));
+    await waitFor(() => expect(within(section).getAllByRole("alert").map((a) => a.textContent)).toEqual([ OLD, OLD ]));
+
+    // O resto do catálogo segue de pé.
+    expect(screen.getByText("importado em 09/10/2026, 09:00 · 6.778 itens · 2 ocultos para revisão")).not.toBeNull();
+    await user.click(screen.getByRole("button", { name: "importar as listas da Anvisa" }));
+    await user.click(screen.getByRole("button", { name: "confirmar: importar as listas da Anvisa agora" }));
+    expect(await screen.findByText(
+      "Listas da Anvisa importadas: 118 antimicrobianos (IN 360/2025) e 402 controlados (Portaria 344) marcados no catálogo."
+    )).not.toBeNull();
+  });
+
+  it("lista de revisão: só depois do clique, numa tabela, e relida depois de importar", async () => {
+    const user = userEvent.setup();
+    route(fetchMock, {
+      "query MedicationCatalog": () => catalogReply(),
+      "query ObmUnmatched": () => reply(200, { data: { medicationCatalog: { obmUnmatched: [
+        { amppCode: "1234567890123", vmpCode: "9876543210987", catmatCode: null, description: "DIPIRONA 500 MG COMPRIMIDO" },
+        { amppCode: "1234567890124", vmpCode: "9876543210988", catmatCode: 271234, description: "PARACETAMOL 200 MG/ML" }
+      ] } } }),
+      "mutation ImportObmCatalog": () => obmReply(OBM_OK)
+    });
+    renderScreen();
+    const section = await screen.findByRole("region", { name: OBM_SECTION });
+    expect(calls(fetchMock, "query ObmUnmatched")).toHaveLength(0);
+
+    await user.click(within(section).getByRole("button", { name: "mostrar as apresentações sem correspondência" }));
+    expect(await within(section).findByText("DIPIRONA 500 MG COMPRIMIDO")).not.toBeNull();
+    const table = within(section).getByRole("table");
+    expect(within(table).getByText("1234567890123")).not.toBeNull();
+    expect(within(table).getByText("271234")).not.toBeNull();
+    expect(within(table).getByText("—")).not.toBeNull();
+    expect(bodyOf(calls(fetchMock, "query ObmUnmatched")[0]).variables).toEqual({});
+    expect(bodyOf(calls(fetchMock, "query ObmUnmatched")[0]).query).toContain("obmUnmatched(first: 50)");
+    expect(document.body.textContent).not.toMatch(/undefined|null/);
+
+    await chooseAndType(user, obmFile(), "123456");
+    await user.click(within(section).getByRole("button", { name: "Importar OBM" }));
+    await within(section).findByText(/^OBM importado/);
+    await waitFor(() => expect(calls(fetchMock, "query ObmUnmatched")).toHaveLength(2));
+  });
+
+  it("lista de revisão vazia: diz que não há nenhuma", async () => {
+    const user = userEvent.setup();
+    route(fetchMock, {
+      "query MedicationCatalog": () => catalogReply(),
+      "query ObmUnmatched": () => reply(200, { data: { medicationCatalog: { obmUnmatched: [] } } })
+    });
+    renderScreen();
+    const section = await screen.findByRole("region", { name: OBM_SECTION });
+    await user.click(within(section).getByRole("button", { name: "mostrar as apresentações sem correspondência" }));
+    expect(await within(section).findByText("nenhuma apresentação sem correspondência")).not.toBeNull();
+  });
+
+  it("nenhuma query leva code ou fileBase64; nada do segredo nos caches do queryClient", async () => {
+    const user = userEvent.setup();
+    route(fetchMock, {
+      "query MedicationCatalog": () => catalogReply(),
+      "query ObmUnmatched": () => reply(200, { data: { medicationCatalog: { obmUnmatched: [] } } }),
+      "mutation ImportObmCatalog": () => obmReply(OBM_OK)
+    });
+    const { client } = renderScreen();
+    const section = await screen.findByRole("region", { name: OBM_SECTION });
+    await user.click(within(section).getByRole("button", { name: "mostrar as apresentações sem correspondência" }));
+    await chooseAndType(user, obmFile(), "123456");
+    await user.click(within(section).getByRole("button", { name: "Importar OBM" }));
+    await within(section).findByText(/^OBM importado/);
+    await waitFor(() => expect(calls(fetchMock, "query ObmUnmatched").length).toBeGreaterThanOrEqual(2));
+
+    const queries = fetchMock.mock.calls.filter((call) => bodyOf(call).query.trimStart().startsWith("query"));
+    expect(queries.length).toBeGreaterThan(0);
+    for (const call of queries) {
+      const keys = Object.keys(bodyOf(call).variables);
+      expect(keys).not.toContain("code");
+      expect(keys).not.toContain("fileBase64");
+    }
+    expect(client.getMutationCache().getAll()).toHaveLength(0);
+    const cached = JSON.stringify(client.getQueryCache().getAll().map((q) => ({ key: q.queryKey, data: q.state.data })));
+    expect(cached).not.toContain("123456");
+    expect(cached).not.toContain(OBM_B64);
+    expect(cached).not.toContain(FILE_NAME);
   });
 });
