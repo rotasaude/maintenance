@@ -71,3 +71,58 @@ export function anvisaImportText(r: AnvisaImportView): string {
   return `Listas da Anvisa importadas: ${countText(r.antimicrobials)} antimicrobianos (IN 360/2025) e ` +
     `${countText(r.controlled)} controlados (Portaria 344) marcados no catálogo.`;
 }
+
+// --- OBM (módulo 27b; contrato Q12, Q47; pré-voo F-05..F-07) ---
+// Carga por arquivo: VMP e apresentações (AMPP). O teto é o do api, em bytes
+// DECODIFICADOS (obm_import.rb:20): 5.000.000, não 5 MiB. Igual ao teto passa.
+export const OBM_MAX_BYTES = 5_000_000;
+export const OBM_FILE_TOO_LARGE = "o arquivo passa de 5 MB"; // proposta
+export const OBM_OLD_API = "esta API ainda não tem a carga OBM — o api do módulo 27b precisa subir antes do maintenance"; // proposta
+
+export type ObmRejectedLineView = { line: number; column?: string | null; code: string };
+export type ObmImportView = {
+  ok: boolean; added?: number | null; changed?: number | null; deactivated?: number | null;
+  vmpLinked?: number | null; unmatched?: number | null; errors: ImportErrorView[];
+};
+export type ObmPresentationView = { amppCode: string; vmpCode: string; catmatCode?: number | null; description: string };
+
+// Recusas próprias do OBM (path "file"), todas propostas; o resto cai no importErrorText.
+const OBM_IMPORT_ERRORS: Record<string, string> = {
+  invalid_file: "o arquivo do OBM está inválido (UTF-8, cabeçalho, AMPP ou VMP) — nada mudou",
+  suspicious_drop: "o arquivo do OBM veio com menos da metade das apresentações ativas — nada mudou; confira a fonte",
+  file_too_large: OBM_FILE_TOO_LARGE
+};
+
+export function obmImportErrorText(errors: ImportErrorView[]): string {
+  if (errors.length === 0) return importErrorText([]);
+  return errors.map((e) => OBM_IMPORT_ERRORS[e.message] ?? importErrorText([ e ])).join("; ");
+}
+
+export function obmImportText(r: ObmImportView): string {
+  if (!r.ok) return obmImportErrorText(r.errors);
+  const review = r.unmatched === 1
+    ? "1 apresentação sem item no catálogo vai para a lista de revisão."
+    : `${countText(r.unmatched)} apresentações sem item no catálogo vão para a lista de revisão.`;
+  return `OBM importado: ${countText(r.added)} entraram, ${countText(r.changed)} mudaram, ${countText(r.deactivated)} desativadas, ` +
+    `${countText(r.vmpLinked)} medicamentos ligados ao VMP. O AMPP passa a ser escolhido entre as apresentações de cada VMP. ${review}`;
+}
+
+// Códigos curtos da linha recusada (Q47; obm_import.rb), todas as frases propostas.
+// Nenhum conteúdo de célula vem do api: só linha, coluna do mapa e código.
+const REJECTED_LINE_CODES: Record<string, string> = {
+  invalid: "valor fora do formato",
+  missing: "vazio",
+  too_long: "texto longo demais",
+  duplicate: "repetido em outra linha",
+  missing_column: "coluna ausente no cabeçalho",
+  duplicate_header: "coluna repetida no cabeçalho",
+  not_utf8: "o arquivo não está em UTF-8",
+  empty_file: "arquivo vazio",
+  no_rows: "nenhuma linha de dados",
+  malformed_csv: "CSV malformado (aspas ou separador)"
+};
+
+export function rejectedLineText(r: ObmRejectedLineView): string {
+  const where = r.column ? `linha ${r.line}, coluna ${r.column}` : `linha ${r.line}`;
+  return `${where}: ${REJECTED_LINE_CODES[r.code] ?? r.code}`;
+}

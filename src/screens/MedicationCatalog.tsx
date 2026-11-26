@@ -8,22 +8,35 @@
 //
 // Consulta PRÓPRIA, como o quadro de assinatura do 19b: contra um api sem o
 // 19c a validação recusa o documento inteiro, e só esta tela cai.
-import { useState, type CSSProperties } from "react";
+//
+// Módulo 27b (Q12, Q47): "Importar OBM" por arquivo, com step-up de TOTP. O
+// File e o base64 vivem só em variáveis locais do envio (nunca em estado, no
+// queryClient, em URL, no console ou em storage), e o nome do arquivo não vai
+// ao api. O envio chama `gql` direto, sem useMutation, para o código e o
+// arquivo nunca irem ao cache de mutations (pré-voo F-08). A lista de revisão
+// do OBM tem consulta própria, ligada só a pedido: contra um api sem o 27b,
+// só a seção do OBM cai. Frases que o contrato não fixa são PROPOSTAS.
+import { useRef, useState, type CSSProperties } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { gql } from "../lib/api";
 import { graphql } from "../gql";
-import { GraphQLRefusal } from "../lib/errors";
+import { GraphQLRefusal, RequestRejected } from "../lib/errors";
+import { fileTooLarge, readFileBase64 } from "../lib/files";
 import {
-  IMPORT_RUNNING, REVIEW_PAGE, anvisaImportText, catalogImportText, importErrorText, parseStatusView, releaseText, reviewNote,
-  type ReviewItemView
+  IMPORT_RUNNING, OBM_FILE_TOO_LARGE, OBM_MAX_BYTES, OBM_OLD_API, REVIEW_PAGE, anvisaImportText, catalogImportText, importErrorText,
+  obmImportErrorText, obmImportText, parseStatusView, rejectedLineText, releaseText, reviewNote,
+  type ObmPresentationView, type ObmRejectedLineView, type ReviewItemView
 } from "../lib/medications";
 import { Panel } from "../components/Panel";
 import { Button } from "../components/Button";
 import { ConfirmButton } from "../components/ConfirmButton";
+import { Field } from "../components/Field";
 import { Tag } from "../components/Tag";
 import { DataTable } from "../components/DataTable";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "../components/ErrorState";
+import { STEP_UP_CODE, STEP_UP_CODE_HELP_TEXT, StepUpCodeError } from "../components/StepUpCode";
+import { CODE_MISSING_TEXT } from "./NotifiableDiseaseListForm";
 
 const MedicationCatalogQuery = graphql(`
   query MedicationCatalog($first: Int!) {
@@ -46,8 +59,27 @@ const ImportAnvisaListsMutation = graphql(`
   }
 `);
 
+// Pré-voo F-10: UMA operação `mutation`, UM campo de raiz, sem fragmento nem
+// __typename, variável `$fileBase64` (corpo acima de 64 KB e timeout de 300 s).
+const ImportObmCatalogMutation = graphql(`
+  mutation ImportObmCatalog($fileBase64: String!, $code: String!) {
+    importObmCatalog(fileBase64: $fileBase64, code: $code) {
+      ok added changed deactivated vmpLinked unmatched errors { path message } rejectedLines { line column code }
+    }
+  }
+`);
+
+const ObmUnmatchedQuery = graphql(`
+  query ObmUnmatched {
+    medicationCatalog { obmUnmatched(first: 50) { amppCode vmpCode catmatCode description } }
+  }
+`);
+
 const TITLE = "Catálogo de medicamentos — CATMAT, classe 6505 (todas as cidades do ambiente)";
 const QUERY_KEY = [ "platform", "medicationCatalog" ];
+const OBM_UNMATCHED_KEY = [ "platform", "obmUnmatched" ];
+const OBM_TITLE = "OBM — VMP e apresentações (AMPP)"; // proposta
+const OBM_PAGE = 50;
 const OLD_API_CODES = new Set([ "undefinedField" ]);
 
 function requestErrorText(err: unknown): string {
@@ -109,7 +141,8 @@ export function MedicationCatalog() {
     }
   });
 
-  const running = catalogImport.isPending || anvisaImport.isPending;
+  const [ obmBusy, setObmBusy ] = useState(false);
+  const running = catalogImport.isPending || anvisaImport.isPending || obmBusy;
   const catalog = query.data?.data?.medicationCatalog ?? null;
   const fieldError = query.data?.fieldErrors[0];
   const review: ReviewItemView[] = catalog?.reviewItems ?? [];
@@ -153,6 +186,11 @@ export function MedicationCatalog() {
       </section>
 
       {catalog && (
+        <ObmImport blocked={catalogImport.isPending || anvisaImport.isPending} onBusy={setObmBusy}
+          onImported={() => void queryClient.invalidateQueries({ queryKey: QUERY_KEY })} />
+      )}
+
+      {catalog && (
         <section aria-label="Itens para revisar">
           <Panel title="Itens para revisar">
             {note && <p style={muted}>{note}</p>}
@@ -180,5 +218,154 @@ export function MedicationCatalog() {
   );
 }
 
+function obmRequestErrorText(err: unknown): string {
+  if (err instanceof GraphQLRefusal && OLD_API_CODES.has(err.code)) return OBM_OLD_API;
+  if (err instanceof RequestRejected && err.code === "http_413") return OBM_FILE_TOO_LARGE;
+  return err instanceof Error ? err.message : "erro inesperado";
+}
+
+const OBM_NO_FILE = "escolha o arquivo oficial do OBM"; // proposta
+
+type ObmImportProps = { blocked: boolean; onBusy(busy: boolean): void; onImported(): void };
+
+// Seção "Importar OBM". Não é <form>: nenhum formulário de step-up dentro de outro.
+function ObmImport({ blocked, onBusy, onImported }: ObmImportProps) {
+  const queryClient = useQueryClient();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [ code, setCode ] = useState("");
+  const [ busy, setBusy ] = useState(false);
+  const busyRef = useRef(false);
+  const [ codeError, setCodeError ] = useState<string | null>(null);
+  const [ failure, setFailure ] = useState<string | null>(null);
+  const [ rejectedLines, setRejectedLines ] = useState<ObmRejectedLineView[]>([]);
+  const [ done, setDone ] = useState<string | null>(null);
+  const [ showUnmatched, setShowUnmatched ] = useState(false);
+
+  const unmatched = useQuery({
+    queryKey: OBM_UNMATCHED_KEY,
+    queryFn: () => gql(ObmUnmatchedQuery),
+    enabled: showUnmatched,
+    staleTime: Infinity
+  });
+
+  function refresh() {
+    onImported();
+    void queryClient.invalidateQueries({ queryKey: OBM_UNMATCHED_KEY });
+  }
+
+  function start(): boolean {
+    if (busyRef.current) return false;
+    busyRef.current = true; setBusy(true); onBusy(true);
+    return true;
+  }
+  function finish() {
+    busyRef.current = false; setBusy(false); onBusy(false);
+  }
+
+  async function send() {
+    if (busyRef.current || blocked) return;
+    setFailure(null); setCodeError(null); setRejectedLines([]); setDone(null);
+    const file = fileInput.current?.files?.[0] ?? null;
+    if (!file) { setFailure(OBM_NO_FILE); return; }
+    const stepUpCode = code.trim();
+    if (!STEP_UP_CODE.test(stepUpCode)) { setCodeError(CODE_MISSING_TEXT); return; }
+    // Daqui em diante o código não se reusa: esvazia em TODO envio, inclusive
+    // com o arquivo recusado aqui (pré-voo F-05).
+    setCode("");
+    if (fileTooLarge(file, OBM_MAX_BYTES)) { setFailure(OBM_FILE_TOO_LARGE); return; }
+    if (!start()) return;
+    try {
+      const fileBase64 = await readFileBase64(file);
+      const { data, fieldErrors } = await gql(ImportObmCatalogMutation, { fileBase64, code: stepUpCode });
+      const payload = data?.importObmCatalog ?? null;
+      if (!payload) {
+        const refusal = fieldErrors[0];
+        setFailure(refusal ? `${refusal.code} — ${refusal.message}` : obmImportErrorText([]));
+        return;
+      }
+      if (payload.ok) {
+        setDone(obmImportText(payload));
+        if (fileInput.current) fileInput.current.value = "";
+        refresh();
+        return;
+      }
+      const codeErrors = payload.errors.filter((e) => e.path === "code");
+      const others = payload.errors.filter((e) => e.path !== "code");
+      if (codeErrors.length > 0) setCodeError(codeErrors.map((e) => e.message).join(" "));
+      if (others.length > 0 || codeErrors.length === 0) setFailure(obmImportErrorText(others));
+      setRejectedLines(payload.rejectedLines ?? []);
+    } catch (err) {
+      setFailure(obmRequestErrorText(err));
+      // Rede/timeout: o api pode ter concluído; relê mesmo assim.
+      if (!(err instanceof GraphQLRefusal)) refresh();
+    } finally {
+      finish();
+    }
+  }
+
+  const rows: ObmPresentationView[] = unmatched.data?.data?.medicationCatalog.obmUnmatched ?? [];
+  const unmatchedError = unmatched.data?.fieldErrors[0];
+
+  return (
+    <section aria-label={OBM_TITLE}>
+      <Panel title={OBM_TITLE}>
+        <p style={muted}>
+          O OBM traz o VMP de cada medicamento e as apresentações (AMPP) de cada fabricante, usados no envio à BNAFAR. O portal
+          não tem download automático: importe o arquivo oficial.
+        </p>
+        <label style={fileLabel}>
+          <span>Arquivo do OBM (.csv, até 5 MB)</span>
+          <input ref={fileInput} type="file" accept=".csv,text/csv" aria-label="Arquivo oficial do OBM" />
+        </label>
+        <Field label="Código" name="obm-code" autoComplete="one-time-code" value={code} onChange={setCode}
+          helpText={STEP_UP_CODE_HELP_TEXT} />
+        {codeError && (codeError === CODE_MISSING_TEXT ? <ErrorState message={codeError} /> : <StepUpCodeError message={codeError} />)}
+        <div>
+          <Button onClick={() => void send()} busy={busy} disabled={busy || blocked}>Importar OBM</Button>
+        </div>
+        {failure && <ErrorState message={failure} />}
+        {rejectedLines.length > 0 && (
+          <ul aria-label="linhas recusadas" style={list}>
+            {rejectedLines.map((r) => <li key={`${r.line}-${r.column ?? ""}-${r.code}`}>{rejectedLineText(r)}</li>)}
+          </ul>
+        )}
+        {done && <p role="status" style={{ margin: 0, fontSize: 12.5, color: "var(--ok)" }}>{done}</p>}
+
+        {!showUnmatched ? (
+          <div>
+            <Button variant="secondary" onClick={() => setShowUnmatched(true)}>mostrar as apresentações sem correspondência</Button>
+          </div>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <strong style={{ fontSize: 12.5 }}>Apresentações sem correspondência no catálogo</strong>
+            {unmatched.isPending && <p>carregando…</p>}
+            {unmatched.isError && <ErrorState message={obmRequestErrorText(unmatched.error)} />}
+            {unmatchedError && <ErrorState message={`${unmatchedError.code} — ${unmatchedError.message}`} />}
+            {unmatched.isSuccess && !unmatchedError && (rows.length === 0
+              ? <EmptyState message="nenhuma apresentação sem correspondência" />
+              : (
+                <>
+                  {rows.length >= OBM_PAGE && <p style={muted}>{`mostrando as ${OBM_PAGE} primeiras`}</p>}
+                  <DataTable<ObmPresentationView>
+                    columns={[
+                      { key: "amppCode", label: "AMPP", render: (p) => p.amppCode },
+                      { key: "vmpCode", label: "VMP", render: (p) => p.vmpCode },
+                      { key: "catmatCode", label: "CATMAT", render: (p) => (p.catmatCode == null ? "—" : String(p.catmatCode)) },
+                      { key: "description", label: "Descrição", render: (p) => p.description }
+                    ]}
+                    rows={rows}
+                    rowKey={(p) => p.amppCode}
+                  />
+                </>
+              ))}
+          </div>
+        )}
+      </Panel>
+    </section>
+  );
+}
+
+const fileLabel: CSSProperties = { display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "var(--ink2)" };
+const list: CSSProperties = { margin: 0, paddingLeft: 18, fontSize: 12.5 };
 const muted: CSSProperties = { margin: 0, fontSize: 11.5, color: "var(--ink3)" };
 const row: CSSProperties = { display: "flex", gap: 8, flexWrap: "wrap" };

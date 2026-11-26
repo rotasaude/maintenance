@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  REVIEW_PAGE, anvisaImportText, catalogImportText, countText, importErrorText, parseStatusView, releaseText, reviewNote
+  OBM_FILE_TOO_LARGE, OBM_MAX_BYTES, OBM_OLD_API, REVIEW_PAGE, anvisaImportText, catalogImportText, countText, importErrorText,
+  obmImportErrorText, obmImportText, parseStatusView, rejectedLineText, releaseText, reviewNote
 } from "./medications";
 
 describe("countText", () => {
@@ -81,5 +82,55 @@ describe("anvisaImportText", () => {
       .toBe("Listas da Anvisa importadas: 118 antimicrobianos (IN 360/2025) e 402 controlados (Portaria 344) marcados no catálogo.");
     expect(anvisaImportText({ ok: false, errors: [ { message: "invalid_file" } ] }))
       .toBe("um arquivo das listas da Anvisa está inválido — nada mudou");
+  });
+});
+
+describe("OBM", () => {
+  it("teto em bytes decodificados e as frases fixas", () => {
+    expect(OBM_MAX_BYTES).toBe(5_000_000);
+    expect(OBM_FILE_TOO_LARGE).toBe("o arquivo passa de 5 MB");
+    expect(OBM_OLD_API).toBe("esta API ainda não tem a carga OBM — o api do módulo 27b precisa subir antes do maintenance");
+  });
+
+  it("obmImportText: contagens, a escolha do AMPP e a lista de revisão", () => {
+    expect(obmImportText({ ok: true, added: 1203, changed: 7, deactivated: 2, vmpLinked: 980, unmatched: 14, errors: [] }))
+      .toBe("OBM importado: 1.203 entraram, 7 mudaram, 2 desativadas, 980 medicamentos ligados ao VMP. " +
+        "O AMPP passa a ser escolhido entre as apresentações de cada VMP. " +
+        "14 apresentações sem item no catálogo vão para a lista de revisão.");
+    expect(obmImportText({ ok: true, added: 0, changed: 0, deactivated: 0, vmpLinked: 0, unmatched: 1, errors: [] }))
+      .toBe("OBM importado: 0 entraram, 0 mudaram, 0 desativadas, 0 medicamentos ligados ao VMP. " +
+        "O AMPP passa a ser escolhido entre as apresentações de cada VMP. " +
+        "1 apresentação sem item no catálogo vai para a lista de revisão.");
+    expect(obmImportText({ ok: true, added: null, changed: null, deactivated: null, vmpLinked: null, unmatched: null, errors: [] }))
+      .toBe("OBM importado: — entraram, — mudaram, — desativadas, — medicamentos ligados ao VMP. " +
+        "O AMPP passa a ser escolhido entre as apresentações de cada VMP. " +
+        "— apresentações sem item no catálogo vão para a lista de revisão.");
+  });
+
+  it("obmImportText recusado: as frases do OBM, o resto pelo importErrorText, desconhecido cru", () => {
+    expect(obmImportText({ ok: false, errors: [ { path: "file", message: "invalid_file" } ] }))
+      .toBe("o arquivo do OBM está inválido (UTF-8, cabeçalho, AMPP ou VMP) — nada mudou");
+    expect(obmImportText({ ok: false, errors: [ { path: "file", message: "suspicious_drop" } ] }))
+      .toBe("o arquivo do OBM veio com menos da metade das apresentações ativas — nada mudou; confira a fonte");
+    expect(obmImportText({ ok: false, errors: [ { path: "file", message: "file_too_large" } ] })).toBe("o arquivo passa de 5 MB");
+    expect(obmImportErrorText([ { message: "import_in_progress" }, { message: "algo_novo" } ]))
+      .toBe("já há uma importação em andamento — espere ela terminar; algo_novo");
+    expect(obmImportErrorText([])).toBe("não foi possível concluir — tente de novo");
+    // As frases do CATMAT e da Anvisa não mudam.
+    expect(importErrorText([ { message: "invalid_file" } ])).toBe("um arquivo das listas da Anvisa está inválido — nada mudou");
+  });
+
+  it("rejectedLineText: linha, coluna e o código; sem coluna, sem ', coluna'; desconhecido cru", () => {
+    expect(rejectedLineText({ line: 12, column: "ampp", code: "invalid" })).toBe("linha 12, coluna ampp: valor fora do formato");
+    expect(rejectedLineText({ line: 3, column: "descricao", code: "missing" })).toBe("linha 3, coluna descricao: vazio");
+    expect(rejectedLineText({ line: 3, column: "descricao", code: "too_long" })).toBe("linha 3, coluna descricao: texto longo demais");
+    expect(rejectedLineText({ line: 9, column: "ampp", code: "duplicate" })).toBe("linha 9, coluna ampp: repetido em outra linha");
+    expect(rejectedLineText({ line: 1, column: "vmp", code: "missing_column" })).toBe("linha 1, coluna vmp: coluna ausente no cabeçalho");
+    expect(rejectedLineText({ line: 1, column: "vmp", code: "duplicate_header" })).toBe("linha 1, coluna vmp: coluna repetida no cabeçalho");
+    expect(rejectedLineText({ line: 1, column: null, code: "not_utf8" })).toBe("linha 1: o arquivo não está em UTF-8");
+    expect(rejectedLineText({ line: 1, column: null, code: "empty_file" })).toBe("linha 1: arquivo vazio");
+    expect(rejectedLineText({ line: 1, column: null, code: "no_rows" })).toBe("linha 1: nenhuma linha de dados");
+    expect(rejectedLineText({ line: 1, column: null, code: "malformed_csv" })).toBe("linha 1: CSV malformado (aspas ou separador)");
+    expect(rejectedLineText({ line: 40, code: "weird_thing" })).toBe("linha 40: weird_thing");
   });
 });
