@@ -481,8 +481,8 @@ apresentações sem item no catálogo vão para uma lista de revisão, que o bot
 "mostrar as apresentações sem correspondência" abre. Em produção a carga do OBM
 é a rake do operador (Q12). O saldo inicial do estoque é importado pela cidade,
 no dashboard ("Saldo inicial", Q11), e não aqui. Ordem de deploy: api, depois
-dashboard e maintenance; contra um api sem o 27b, a aba BNAFAR diz "esta API
-ainda não tem o envio à BNAFAR — o api do módulo 27b precisa subir antes do
+dashboard e maintenance; contra um api sem o 27b, a aba BNAFAR diz "o api
+ainda não tem o envio à BNAFAR: suba o api do módulo 27b antes do
 maintenance" e a seção do OBM diz "o api ainda não tem a carga do OBM: suba o
 api do módulo 27b antes do maintenance". Em produção, os interruptores
 dependem do maintenance existir em produção, uma pendência da plataforma (Q18).

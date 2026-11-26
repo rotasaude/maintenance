@@ -86,7 +86,7 @@ function requestErrorText(err: unknown): string {
   if (err instanceof GraphQLRefusal && OLD_API_CODES.has(err.code)) {
     return "esta API ainda não tem o catálogo de medicamentos — o api do módulo 19c precisa subir antes do maintenance";
   }
-  return err instanceof Error ? err.message : "erro inesperado";
+  return err instanceof Error ? err.message : "erro inesperado"; // proposta
 }
 
 type Outcome = { tone: "done" | "failed"; text: string };
@@ -221,7 +221,7 @@ export function MedicationCatalog() {
 function obmRequestErrorText(err: unknown): string {
   if (err instanceof GraphQLRefusal && OLD_API_CODES.has(err.code)) return OBM_OLD_API;
   if (err instanceof RequestRejected && err.code === "http_413") return OBM_FILE_TOO_LARGE;
-  return err instanceof Error ? err.message : "erro inesperado";
+  return err instanceof Error ? err.message : "erro inesperado"; // proposta
 }
 
 const OBM_NO_FILE = "escolha o arquivo oficial do OBM"; // proposta
@@ -319,7 +319,7 @@ function ObmImport({ blocked, onBusy, onImported }: ObmImportProps) {
         <p style={muted}>{OBM_INTRO}</p>
         <label style={fileLabel}>
           <span>{OBM_FILE_LABEL}</span>
-          <input ref={fileInput} type="file" accept=".csv,text/csv" aria-label="Arquivo oficial do OBM" />
+          <input ref={fileInput} type="file" accept=".csv,text/csv" aria-label="Arquivo oficial do OBM" /* proposta */ />
         </label>
         <Field label="Código" name="obm-code" autoComplete="one-time-code" value={code} onChange={setCode}
           helpText={STEP_UP_CODE_HELP_TEXT} />
@@ -329,7 +329,7 @@ function ObmImport({ blocked, onBusy, onImported }: ObmImportProps) {
         </div>
         {failure && <ErrorState message={failure} />}
         {rejectedLines.length > 0 && (
-          <ul aria-label="linhas recusadas" style={list}>
+          <ul aria-label="linhas recusadas" /* proposta */ style={list}>
             {rejectedLines.map((r) => <li key={`${r.line}-${r.column ?? ""}-${r.code}`}>{rejectedLineText(r)}</li>)}
           </ul>
         )}

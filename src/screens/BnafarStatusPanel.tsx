@@ -40,15 +40,15 @@ const SetBnafarEnvironmentMutation = graphql(`
 `);
 
 const TITLE = "Envio à BNAFAR"; // proposta
-const BANNER_LABEL = "situação do envio à BNAFAR";
+const BANNER_LABEL = "situação do envio à BNAFAR"; // proposta
 const NOT_EDITABLE = "o ambiente só se troca fora de produção"; // proposta
 const NOT_FOUND = "cidade inexistente"; // proposta
 const SWITCH_NOTE = "A troca muda a credencial em uso; o envio do dia seguinte já vai para o ambiente novo."; // proposta
-const OLD_API = "esta API ainda não tem o envio à BNAFAR — o api do módulo 27b precisa subir antes do maintenance";
+const OLD_API = "o api ainda não tem o envio à BNAFAR: suba o api do módulo 27b antes do maintenance";
 
 function requestErrorText(err: unknown): string {
   if (err instanceof GraphQLRefusal && err.code === "undefinedField") return OLD_API;
-  return err instanceof Error ? err.message : "erro inesperado";
+  return err instanceof Error ? err.message : "erro inesperado"; // proposta
 }
 
 type UserError = { path?: string | null; message: string };
@@ -74,12 +74,13 @@ export function BnafarStatusPanel({ slug }: { slug: string }) {
   }
 
   // Resultado de uma troca. Payload nulo = resultado desconhecido (pode ter
-  // comitado): mostra o código do erro de campo e relê a situação.
+  // comitado): mostra o código do erro de campo e relê as duas abas. O mesmo vale
+  // para a exceção de rede/HTTP (onError e o catch de goProduction).
   function settle(payload: Payload, fieldErrors: GraphQLRefusal[]) {
     if (payload == null) {
       const refusal = fieldErrors[0];
-      setFailure(refusal ? `${refusal.code} — ${refusal.message}` : "erro inesperado");
-      void queryClient.invalidateQueries({ queryKey });
+      setFailure(refusal ? `${refusal.code} — ${refusal.message}` : "erro inesperado"); // proposta
+      void refreshAll();
       return;
     }
     if (payload.ok) { void refreshAll(); return; }
@@ -93,7 +94,7 @@ export function BnafarStatusPanel({ slug }: { slug: string }) {
   const toHomologation = useMutation({
     mutationFn: () => gql(SetBnafarEnvironmentMutation, { citySlug: slug, environment: "homologation" }),
     onSuccess: ({ data, fieldErrors }) => settle(data?.setBnafarEnvironment, fieldErrors),
-    onError: (err) => setFailure(requestErrorText(err))
+    onError: (err) => { setFailure(requestErrorText(err)); void refreshAll(); }
   });
 
   function goHomologation() {
@@ -116,6 +117,7 @@ export function BnafarStatusPanel({ slug }: { slug: string }) {
       settle(data?.setBnafarEnvironment, fieldErrors);
     } catch (err) {
       setFailure(requestErrorText(err));
+      void refreshAll();
     } finally {
       busyRef.current = false; setBusy(false);
     }
@@ -141,10 +143,10 @@ export function BnafarStatusPanel({ slug }: { slug: string }) {
               </div>
             )}
             <div style={column}>
-              <span>Ambiente: {environmentLabel(status.environment)}</span>
-              <span>Envio desde: {status.startedOn ? fmtMapDate(status.startedOn) : "ainda não começou"}</span>
-              <span>Última remessa concluída: {status.alert.lastFinishedOn ? fmtMapDate(status.alert.lastFinishedOn) : "nenhuma ainda"}</span>
-              <span>Tipos ligados ao envio: {status.enabledDomains.length > 0 ? status.enabledDomains.map(domainLabel).join(", ") : "nenhum"}</span>
+              <span>{/* proposta */}Ambiente: {environmentLabel(status.environment)}</span>
+              <span>{/* proposta */}Envio desde: {status.startedOn ? fmtMapDate(status.startedOn) : "ainda não começou"}</span>
+              <span>{/* proposta */}Última remessa concluída: {status.alert.lastFinishedOn ? fmtMapDate(status.alert.lastFinishedOn) : "nenhuma ainda"}</span>
+              <span>{/* proposta */}Tipos ligados ao envio: {status.enabledDomains.length > 0 ? status.enabledDomains.map(domainLabel).join(", ") : "nenhum"}</span>
             </div>
 
             {failure && <ErrorState message={failure} />}
@@ -155,6 +157,7 @@ export function BnafarStatusPanel({ slug }: { slug: string }) {
                 <p style={note}>{SWITCH_NOTE}</p>
                 {inProduction ? (
                   <div>
+                    {/* proposta: rótulos dos botões */}
                     <ConfirmButton label="trocar para homologação"
                       confirmLabel="confirmar: trocar o envio desta cidade para homologação"
                       busy={toHomologation.isPending} disabled={pending} onConfirm={goHomologation} />
@@ -165,6 +168,7 @@ export function BnafarStatusPanel({ slug }: { slug: string }) {
                       onChange={setCode} helpText={STEP_UP_CODE_HELP_TEXT} />
                     {codeError && (codeError === CODE_MISSING_TEXT ? <ErrorState message={codeError} /> : <StepUpCodeError message={codeError} />)}
                     <div>
+                      {/* proposta: rótulos dos botões */}
                       <ConfirmButton label="trocar para produção"
                         confirmLabel="confirmar: trocar o envio desta cidade para produção"
                         busy={busy} disabled={pending} onConfirm={() => void goProduction()} />

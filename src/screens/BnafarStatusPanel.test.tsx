@@ -50,8 +50,8 @@ describe("BnafarStatusPanel", () => {
     fetchMock = vi.fn((url: string, init?: RequestInit) => {
       const body = bodyOf([ url, init ]);
       if (body.query.includes("mutation SetBnafarEnvironment")) {
-        const reply_ = switchReply as { ok: boolean };
-        if (reply_.ok) status = { ...(status as Status), environment: body.variables.environment as string };
+        const reply_ = switchReply as { ok: boolean } | null;
+        if (reply_?.ok) status = { ...(status as Status), environment: body.variables.environment as string };
         return Promise.resolve(reply(200, { data: { setBnafarEnvironment: switchReply } }));
       }
       if (readErrors) return Promise.resolve(reply(200, { data: { cityBnafarStatus: null }, errors: readErrors }));
@@ -97,7 +97,7 @@ describe("BnafarStatusPanel", () => {
     })));
     renderPanel();
     expect((await screen.findByRole("alert")).textContent)
-      .toBe("esta API ainda não tem o envio à BNAFAR — o api do módulo 27b precisa subir antes do maintenance");
+      .toBe("o api ainda não tem o envio à BNAFAR: suba o api do módulo 27b antes do maintenance");
   });
 
   it("cidade inexistente: a leitura nula sem erro", async () => {
@@ -146,7 +146,7 @@ describe("BnafarStatusPanel", () => {
 
   it("recusa na ida: a frase, o ambiente continua produção e nada é invalidado", async () => {
     const user = userEvent.setup();
-    switchReply = { ok: false, errors: [ { path: null, message: "environment_not_allowed" } ] };
+    switchReply = { ok: false, errors: [ { path: "environment", message: "environment_not_allowed" } ] };
     const { invalidate } = renderPanel();
     await screen.findByText("Ambiente: produção");
     await user.click(screen.getByRole("button", { name: "trocar para homologação" }));
@@ -208,11 +208,46 @@ describe("BnafarStatusPanel", () => {
       }
       return Promise.resolve(reply(200, { data: { cityBnafarStatus: status } }));
     });
-    renderPanel();
+    const { invalidate } = renderPanel();
     await screen.findByText("Ambiente: produção");
     await user.click(screen.getByRole("button", { name: "trocar para homologação" }));
     await user.click(screen.getByRole("button", { name: /confirmar: trocar/ }));
     expect(await screen.findByText("CITY_UNREACHABLE — banco fora do ar")).not.toBeNull();
     await waitFor(() => expect(calls(fetchMock, "query CityBnafarStatus")).toHaveLength(2));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: [ "city", "sp", "features" ] });
+  });
+
+  it("volta a produção com payload nulo: resultado desconhecido relê as duas abas", async () => {
+    const user = userEvent.setup();
+    status = HOMOLOG;
+    switchReply = null;
+    const { invalidate } = renderPanel();
+    await screen.findByText("Ambiente: homologação");
+    await user.type(screen.getByLabelText("Código"), "654321");
+    await user.click(screen.getByRole("button", { name: "trocar para produção" }));
+    await user.click(screen.getByRole("button", { name: /confirmar: trocar/ }));
+    expect(await screen.findByText("erro inesperado")).not.toBeNull();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: [ "city", "sp", "bnafar" ] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: [ "city", "sp", "features" ] });
+  });
+
+  it("falha de rede na troca: mostra uma mensagem (nunca undefined) e relê as duas abas", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      const body = bodyOf([ url, init ]);
+      if (body.query.includes("mutation SetBnafarEnvironment")) return Promise.reject(new TypeError("Failed to fetch"));
+      return Promise.resolve(reply(200, { data: { cityBnafarStatus: status } }));
+    });
+    const { invalidate } = renderPanel();
+    await screen.findByText("Ambiente: produção");
+    await user.click(screen.getByRole("button", { name: "trocar para homologação" }));
+    await user.click(screen.getByRole("button", { name: /confirmar: trocar/ }));
+    const alerts = await screen.findAllByRole("alert");
+    expect(alerts.some((a) => (a.textContent ?? "").length > 0 && !/undefined|null/.test(a.textContent ?? "") && !/BNAFAR/.test(a.getAttribute("aria-label") ?? ""))).toBe(true);
+    expect(document.body.textContent).not.toMatch(/undefined/);
+    await waitFor(() => {
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: [ "city", "sp", "bnafar" ] });
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: [ "city", "sp", "features" ] });
+    });
   });
 });
