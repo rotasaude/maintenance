@@ -14,6 +14,7 @@ import { STATUS_LABELS } from "./Cities";
 import { ProtocolsTab } from "./ProtocolsTab";
 import { AnalyticsTab } from "./AnalyticsTab";
 import { FeaturesTab } from "./FeaturesTab";
+import { BnafarStatusPanel } from "./BnafarStatusPanel";
 
 // Detalhe de uma cidade (Task 6). O topo (plataforma + canal) é UMA
 // consulta, disparada ao abrir. Cada aba é OUTRA consulta, só disparada
@@ -67,7 +68,7 @@ const CityOperationsQuery = graphql(`
   }
 `);
 
-type TabKey = "profile" | "protocols" | "alertRecipients" | "accounts" | "counts" | "operations" | "analytics" | "features";
+type TabKey = "profile" | "protocols" | "alertRecipients" | "accounts" | "counts" | "operations" | "analytics" | "features" | "bnafar";
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: "profile", label: "Perfil" },
@@ -77,7 +78,8 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: "counts", label: "Contagens" },
   { key: "operations", label: "Operação" },
   { key: "analytics", label: "Analytics" },
-  { key: "features", label: "Funcionalidades" }
+  { key: "features", label: "Funcionalidades" },
+  { key: "bnafar", label: "BNAFAR" } // proposta
 ];
 
 const dlStyle: CSSProperties = {
@@ -256,6 +258,8 @@ export function CityDetail({ slug, onBack }: { slug: string; onBack(): void }) {
           {activeTab === "analytics" && <AnalyticsTab slug={slug} />}
 
           {activeTab === "features" && <FeaturesTab slug={slug} />}
+
+          {activeTab === "bnafar" && <BnafarStatusPanel slug={slug} />}
 
           {activeTab === "alertRecipients" && renderTab(alertRecipients, "alertRecipients", (c) => (
             c.alertRecipients.length === 0 ? <EmptyState message="nenhum destinatário" /> : (
