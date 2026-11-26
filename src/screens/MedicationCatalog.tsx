@@ -225,6 +225,13 @@ function obmRequestErrorText(err: unknown): string {
 }
 
 const OBM_NO_FILE = "escolha o arquivo oficial do OBM"; // proposta
+const OBM_INTRO = "O OBM traz o VMP de cada medicamento e as apresentações (AMPP) de cada fabricante, usados no envio à BNAFAR. " +
+  "O portal não tem download automático: importe o arquivo oficial."; // proposta (do brief)
+const OBM_FILE_LABEL = "Arquivo do OBM (.csv, até 5 MB)"; // proposta
+const OBM_SHOW_UNMATCHED = "mostrar as apresentações sem correspondência"; // proposta (pré-voo F-07)
+const OBM_UNMATCHED_TITLE = "Apresentações sem correspondência no catálogo"; // proposta
+const OBM_UNMATCHED_EMPTY = "nenhuma apresentação sem correspondência"; // proposta
+const obmUnmatchedTruncated = (n: number) => `mostrando as ${n} primeiras`; // proposta
 
 type ObmImportProps = { blocked: boolean; onBusy(busy: boolean): void; onImported(): void };
 
@@ -309,12 +316,9 @@ function ObmImport({ blocked, onBusy, onImported }: ObmImportProps) {
   return (
     <section aria-label={OBM_TITLE}>
       <Panel title={OBM_TITLE}>
-        <p style={muted}>
-          O OBM traz o VMP de cada medicamento e as apresentações (AMPP) de cada fabricante, usados no envio à BNAFAR. O portal
-          não tem download automático: importe o arquivo oficial.
-        </p>
+        <p style={muted}>{OBM_INTRO}</p>
         <label style={fileLabel}>
-          <span>Arquivo do OBM (.csv, até 5 MB)</span>
+          <span>{OBM_FILE_LABEL}</span>
           <input ref={fileInput} type="file" accept=".csv,text/csv" aria-label="Arquivo oficial do OBM" />
         </label>
         <Field label="Código" name="obm-code" autoComplete="one-time-code" value={code} onChange={setCode}
@@ -333,19 +337,19 @@ function ObmImport({ blocked, onBusy, onImported }: ObmImportProps) {
 
         {!showUnmatched ? (
           <div>
-            <Button variant="secondary" onClick={() => setShowUnmatched(true)}>mostrar as apresentações sem correspondência</Button>
+            <Button variant="secondary" onClick={() => setShowUnmatched(true)}>{OBM_SHOW_UNMATCHED}</Button>
           </div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <strong style={{ fontSize: 12.5 }}>Apresentações sem correspondência no catálogo</strong>
+            <strong style={{ fontSize: 12.5 }}>{OBM_UNMATCHED_TITLE}</strong>
             {unmatched.isPending && <p>carregando…</p>}
             {unmatched.isError && <ErrorState message={obmRequestErrorText(unmatched.error)} />}
             {unmatchedError && <ErrorState message={`${unmatchedError.code} — ${unmatchedError.message}`} />}
             {unmatched.isSuccess && !unmatchedError && (rows.length === 0
-              ? <EmptyState message="nenhuma apresentação sem correspondência" />
+              ? <EmptyState message={OBM_UNMATCHED_EMPTY} />
               : (
                 <>
-                  {rows.length >= OBM_PAGE && <p style={muted}>{`mostrando as ${OBM_PAGE} primeiras`}</p>}
+                  {rows.length >= OBM_PAGE && <p style={muted}>{obmUnmatchedTruncated(OBM_PAGE)}</p>}
                   <DataTable<ObmPresentationView>
                     columns={[
                       { key: "amppCode", label: "AMPP", render: (p) => p.amppCode },
