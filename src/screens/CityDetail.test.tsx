@@ -288,6 +288,26 @@ describe("CityDetail", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("a aba BNAFAR só consulta quando aberta", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation((_url, init) => {
+      const body = bodyOf([ _url, init ]);
+      if (body.query.includes("query CityHeader")) return Promise.resolve(HEADER_REPLY.clone());
+      return Promise.resolve(reply(200, { data: { cityBnafarStatus: {
+        environment: "production", environmentEditable: false, startedOn: null, enabledDomains: [],
+        alert: { late: 0, rejected: 0, lost: 0, lastFinishedOn: null }
+      } } }));
+    });
+    renderDetail();
+    await screen.findByText("São Paulo");
+    expect(operationCalls(fetchMock, "CityBnafarStatus")).toHaveLength(0);
+
+    await user.click(screen.getByRole("button", { name: "BNAFAR" }));
+    expect(await screen.findByText("Ambiente: produção")).not.toBeNull();
+    expect(operationCalls(fetchMock, "CityBnafarStatus")).toHaveLength(1);
+    expect(bodyOf(operationCalls(fetchMock, "CityBnafarStatus")[0]).variables).toEqual({ slug: "sp" });
+  });
+
   it("'atualizar' numa aba refaz só a consulta daquela aba", async () => {
     const user = userEvent.setup();
     fetchMock.mockImplementation((_url, init) => {

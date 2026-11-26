@@ -8,6 +8,8 @@ import { ErrorState } from "./ErrorState";
 // da senha (spec §6). Tokens precisa dos dois avisos idênticos — extraídos
 // aqui para as duas telas não divergirem, em vez de duplicar a string.
 export const STEP_UP_CODE_HELP_TEXT = "Se acabou de entrar, espere o próximo código.";
+// Código do autenticador (TOTP): seis dígitos. Conferido antes de mandar.
+export const STEP_UP_CODE = /^\d{6}$/;
 export const STEP_UP_CODE_LOCK_WARNING = "Tentativas erradas contam para o bloqueio da conta.";
 
 // Erro do campo "código" de um step-up: a mensagem da API (via ErrorState,
