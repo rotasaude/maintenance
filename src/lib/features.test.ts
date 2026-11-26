@@ -416,3 +416,32 @@ describe("módulo 35b", () => {
     expect(missingText("home_visits_disabled")).toBe("visita domiciliar e territorial (home_visits) desligada ou incompleta");
   });
 });
+
+describe("módulo 27b", () => {
+  it("nomes dos cinco interruptores da BNAFAR", () => {
+    expect(featureLabel("bnafar")).toBe("Envio à BNAFAR");
+    expect(featureLabel("bnafar_medications")).toBe("BNAFAR: medicamentos");
+    expect(featureLabel("bnafar_vector_supplies")).toBe("BNAFAR: endemias e zoonoses");
+    expect(featureLabel("bnafar_vaccines")).toBe("BNAFAR: vacinas");
+    expect(featureLabel("bnafar_mock")).toBe("BNAFAR simulado");
+  });
+
+  it("frases de pré-requisito da BNAFAR", () => {
+    expect(missingText("credential_missing:bnafar"))
+      .toBe("credencial BNAFAR não cadastrada para o ambiente em uso (o administrador da cidade grava no dashboard)");
+    expect(missingText("credential_unauthorized:bnafar")).toBe("credencial BNAFAR recusada no último teste");
+    expect(missingText("bnafar_disabled")).toBe("envio à BNAFAR (bnafar) desligado");
+    expect(missingText("vector_supplies_disabled"))
+      .toBe("vigilância ambiental (vector_control) e centro de zoonoses (zoonoses) desligados ou incompletos");
+  });
+
+  it("missingSummary junta a frase nova com a do IBGE", () => {
+    expect(missingSummary([ "credential_missing:bnafar", "ibge_code_missing" ])).toBe(
+      "credencial BNAFAR não cadastrada para o ambiente em uso (o administrador da cidade grava no dashboard); código IBGE não preenchido"
+    );
+  });
+
+  it("missing futuro volta cru", () => {
+    expect(missingText("bnafar_catalog_missing")).toBe("bnafar_catalog_missing");
+  });
+});

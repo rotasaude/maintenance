@@ -9,6 +9,7 @@ import { SNCR_MOCK_NOTICE, SNCR_REAL_NOTICE } from "../lib/sncr";
 import { FAKE_LAB_NOTICE } from "../lib/exams";
 import { FAKE_MIDDLEWARE_NOTICE } from "../lib/lab";
 import { RNDS_MOCK_NOTICE } from "../lib/rnds";
+import { BNAFAR_MOCK_NOTICE } from "../lib/bnafar";
 
 afterEach(cleanup);
 
@@ -2934,5 +2935,125 @@ describe("FeaturesTab — centro de zoonoses (módulo 35b)", () => {
     expect(screen.getAllByText("ligada e utilizável")).toHaveLength(2);
     expect(screen.queryAllByRole("note")).toHaveLength(0);
     expect(document.body.textContent).not.toMatch(/SIMULADO|undefined|null/);
+  });
+});
+
+describe("FeaturesTab — envio à BNAFAR (módulo 27b)", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+  beforeEach(() => { fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock); });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const OFF = { enabled: false, usable: false, missing: [] as string[], changedAt: null, changedBy: null };
+  const ON = { enabled: true, usable: true, missing: [] as string[], changedAt: "2026-11-24T12:00:00Z", changedBy: "dev@local" };
+  const BN_OFF: Feature = { key: "bnafar", description: "Envio diário da posição de estoque e das saídas ao SI-BNAFAR", ...OFF };
+  const BN_ON: Feature = { ...BN_OFF, ...ON };
+  const BN_BLOCKED: Feature = { ...BN_ON, usable: false, missing: [ "credential_missing:bnafar" ] };
+  const MED_OFF: Feature = { key: "bnafar_medications", description: "BNAFAR: medicamentos da farmácia", ...OFF };
+  const MED_ON: Feature = { ...MED_OFF, ...ON };
+  const MED_BLOCKED: Feature = { ...MED_ON, usable: false, missing: [ "bnafar_disabled" ] };
+  const VEC_OFF: Feature = { key: "bnafar_vector_supplies", description: "BNAFAR: produtos de endemias e zoonoses", ...OFF };
+  const VEC_BLOCKED: Feature = { ...VEC_OFF, enabled: true, usable: false, missing: [ "vector_supplies_disabled" ] };
+  const VAC_OFF: Feature = { key: "bnafar_vaccines", description: "BNAFAR: vacinas e rede de frio", ...OFF };
+  const MOCK_OFF: Feature = { key: "bnafar_mock", description: "BNAFAR simulado — envio sem validade", ...OFF };
+  const MOCK_ON: Feature = { ...MOCK_OFF, ...ON };
+
+  function mockWithMutation(initial: Feature[], after: Feature[], requested: Feature) {
+    let listed = initial;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      const body = bodyOf([ url, init ]);
+      if (body.query.includes("mutation SetCityFeature")) {
+        listed = after;
+        return Promise.resolve(reply(200, { data: { setCityFeature: { ok: true, errors: [], feature: requested } } }));
+      }
+      return Promise.resolve(featuresReply(listed, { recordMode: "record" }));
+    });
+  }
+
+  it("as cinco chaves com nome e descrição do api", async () => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(featuresReply([ BN_OFF, MED_OFF, VEC_OFF, VAC_OFF, MOCK_OFF ], { recordMode: "record" })));
+    renderTab();
+
+    expect(await screen.findByText("bnafar_vector_supplies")).not.toBeNull();
+    for (const label of [ "Envio à BNAFAR", "BNAFAR: medicamentos", "BNAFAR: endemias e zoonoses", "BNAFAR: vacinas", "BNAFAR simulado" ]) {
+      expect(screen.getByText(label)).not.toBeNull();
+    }
+    for (const f of [ BN_OFF, MED_OFF, VEC_OFF, VAC_OFF, MOCK_OFF ]) {
+      expect(screen.getByText(f.description)).not.toBeNull();
+    }
+    expect(screen.getAllByText("desligada")).toHaveLength(5);
+    expect(document.body.textContent).not.toMatch(/undefined|null/);
+  });
+
+  it("ligar bnafar sem credencial: ligada, falta a credencial", async () => {
+    const user = userEvent.setup();
+    mockWithMutation([ BN_OFF ], [ BN_BLOCKED ], BN_BLOCKED);
+    renderTab();
+
+    await user.click(await screen.findByRole("button", { name: "ligar" }));
+    await user.click(screen.getByRole("button", { name: "confirmar: ligar bnafar" }));
+    expect(bodyOf(calls(fetchMock, "mutation SetCityFeature")[0]).variables)
+      .toEqual({ citySlug: "sp", key: "bnafar", enabled: true });
+    expect((await screen.findByRole("status")).textContent).toBe(
+      "bnafar ligada, mas ainda não utilizável — falta: credencial BNAFAR não cadastrada para o ambiente em uso (o administrador da cidade grava no dashboard)."
+    );
+  });
+
+  it("desligar bnafar não desliga os domínios", async () => {
+    const user = userEvent.setup();
+    const BN_OFF_NOW: Feature = { ...BN_ON, enabled: false, usable: false };
+    mockWithMutation([ BN_ON, MED_ON ], [ BN_OFF_NOW, MED_BLOCKED ], BN_OFF_NOW);
+    renderTab();
+
+    await user.click((await screen.findAllByRole("button", { name: "desligar" }))[0]);
+    await user.click(screen.getByRole("button", { name: "confirmar: desligar bnafar" }));
+    await waitFor(() => expect(screen.getByText("envio à BNAFAR (bnafar) desligado")).not.toBeNull());
+    expect(calls(fetchMock, "mutation SetCityFeature")).toHaveLength(1);
+    expect(bodyOf(calls(fetchMock, "mutation SetCityFeature")[0]).variables)
+      .toEqual({ citySlug: "sp", key: "bnafar", enabled: false });
+    expect(screen.getByText("ligada, falta pré-requisito")).not.toBeNull();
+    expect(screen.queryByText("ligada e utilizável")).toBeNull();
+  });
+
+  it("endemias e zoonoses sem nenhum dos dois domínios", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(featuresReply([ BN_ON, VEC_BLOCKED ], { recordMode: "record" })));
+    renderTab();
+
+    expect(await screen.findByText("bnafar_vector_supplies")).not.toBeNull();
+    expect(screen.getByText("vigilância ambiental (vector_control) e centro de zoonoses (zoonoses) desligados ou incompletos")).not.toBeNull();
+  });
+
+  it("bnafar_mock ligado sem o bnafar: a frase de bnafar_disabled", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(featuresReply(
+      [ BN_OFF, { ...MOCK_ON, usable: false, missing: [ "bnafar_disabled" ] } ], { recordMode: "record" })));
+    renderTab();
+
+    expect(await screen.findByText("bnafar_mock")).not.toBeNull();
+    expect(screen.getByText("envio à BNAFAR (bnafar) desligado")).not.toBeNull();
+  });
+
+  it("simulado ligado: o aviso da BNAFAR", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(featuresReply([ BN_ON, MOCK_ON ], { recordMode: "record" })));
+    renderTab();
+
+    expect((await screen.findByRole("note", { name: "modo da BNAFAR" })).textContent).toBe(BNAFAR_MOCK_NOTICE);
+  });
+
+  it("simulado desligado: nenhum aviso", async () => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(featuresReply([ BN_ON, { ...MOCK_ON, enabled: false } ], { recordMode: "record" })));
+    renderTab();
+
+    expect(await screen.findByText("bnafar_mock")).not.toBeNull();
+    expect(screen.queryByRole("note", { name: "modo da BNAFAR" })).toBeNull();
+  });
+
+  it("missing desconhecido cru, sem aviso da BNAFAR", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(featuresReply(
+      [ { ...BN_ON, usable: false, missing: [ "bnafar_catalog_missing" ] } ], { recordMode: "record" })));
+    renderTab();
+
+    expect(await screen.findByText("bnafar_catalog_missing")).not.toBeNull();
+    expect(screen.queryByRole("note", { name: "modo da BNAFAR" })).toBeNull();
   });
 });
