@@ -78,6 +78,11 @@ const MISSING_LABELS: Record<string, string> = {
   territory_registry_disabled: "cadastro individual e domiciliar (territory_registry) desligado ou incompleto",
   // Módulo 35a (ADR 0054): vector_control exige home_visits ligada e utilizável; com o cadastro territorial desligado ou incompleto a visita fica ligada mas inutilizável, e o api manda só este código.
   home_visits_disabled: "visita domiciliar e territorial (home_visits) desligada ou incompleta",
+  // Módulo 27b: bnafar exige credential:bnafar (do ambiente em uso) e ibge_code; os domínios exigem bnafar e o interruptor do domínio (vector_supplies: vector_control ou zoonoses). bnafar_mock exige bnafar e só existe fora de produção (Q6).
+  "credential_missing:bnafar": "credencial BNAFAR não cadastrada para o ambiente em uso (o administrador da cidade grava no dashboard)",
+  "credential_unauthorized:bnafar": "credencial BNAFAR recusada no último teste",
+  bnafar_disabled: "envio à BNAFAR (bnafar) desligado",
+  vector_supplies_disabled: "vigilância ambiental (vector_control) e centro de zoonoses (zoonoses) desligados ou incompletos",
   // O api não conseguiu ler o banco da cidade: usable vem false sem que se
   // saiba o que de fato falta (contratos §3). O liga/desliga continua.
   city_unreachable: "banco da cidade inalcançável — não deu para conferir"
@@ -156,7 +161,13 @@ const FEATURE_LABELS: Record<string, string> = {
   // Módulo 35a (ADR 0054): vector_control exige home_visits (missing: home_visits_disabled, acima). Todos os ambientes, sem simulado; nunca chega ao cidadão.
   vector_control: "Vigilância ambiental (endemias)",
   // Módulo 35b (ADR 0054): zoonoses exige territory_registry (missing: territory_registry_disabled, acima) e não depende de vector_control. Todos os ambientes, sem simulado.
-  zoonoses: "Centro de zoonoses"
+  zoonoses: "Centro de zoonoses",
+  // Módulo 27b: ver o comentário de MISSING_LABELS. bnafar_mock só fora de produção.
+  bnafar: "Envio à BNAFAR",
+  bnafar_medications: "BNAFAR: medicamentos",
+  bnafar_vector_supplies: "BNAFAR: endemias e zoonoses",
+  bnafar_vaccines: "BNAFAR: vacinas",
+  bnafar_mock: "BNAFAR simulado"
 };
 
 export function featureLabel(key: string): string | null {
