@@ -453,6 +453,40 @@ coleira são da cidade, no dashboard; nenhum dado de animal, tutor, microchip ou
 endereço passa por aqui. Ordem de deploy: contracts → api → dashboard, wpda e
 maintenance → campo; contra um api sem o 35b, a chave só não aparece.
 
+**Envio à BNAFAR (módulo 27b).** Cinco interruptores na aba
+**Funcionalidades**. `bnafar` ("Envio à BNAFAR") exige o código IBGE da cidade
+e a credencial BNAFAR do ambiente em uso; sem ela, a linha diz "credencial
+BNAFAR não cadastrada para o ambiente em uso (o administrador da cidade grava
+no dashboard)", e uma credencial recusada no último teste diz "credencial
+BNAFAR recusada no último teste". Os três tipos exigem `bnafar` ligado e o
+interruptor do domínio: `bnafar_medications` ("BNAFAR: medicamentos"),
+`bnafar_vaccines` ("BNAFAR: vacinas") e `bnafar_vector_supplies` ("BNAFAR:
+endemias e zoonoses", que pede `vector_control` ou `zoonoses`); com `bnafar`
+desligado a linha diz "envio à BNAFAR (bnafar) desligado". `bnafar_mock`
+("BNAFAR simulado") exige `bnafar` e só existe fora de produção; ligado, a aba
+avisa que as remessas vão à BNAFAR simulada e não chegam ao Ministério da
+Saúde. Desligar um interruptor não apaga o que já foi enviado; ligar um tipo
+vale a partir do dia seguinte. A credencial é da cidade e é gravada no
+dashboard pelo `municipal_admin`: nada dela passa por aqui. A aba **BNAFAR**
+do detalhe da cidade mostra a situação do envio (ambiente, "Envio desde",
+"Última remessa concluída", tipos ligados e a faixa de remessas atrasadas,
+registros recusados e perdidos). O ambiente só se troca quando o api diz que
+ele é editável, ou seja, fora de produção: ir para homologação pede só uma
+confirmação; voltar para produção pede o código TOTP do momento. Depois da
+troca a aba Funcionalidades é relida, porque a credencial conferida depende do
+ambiente. No **Catálogo de medicamentos**, "Importar OBM" carrega o arquivo
+oficial do OBM (.csv, até 5 MB) com o código TOTP; uma recusa lista até 20
+linhas recusadas (linha, coluna e código), sem o conteúdo da célula, e as
+apresentações sem item no catálogo vão para uma lista de revisão, que o botão
+"mostrar as apresentações sem correspondência" abre. Em produção a carga do OBM
+é a rake do operador (Q12). O saldo inicial do estoque é importado pela cidade,
+no dashboard ("Saldo inicial", Q11), e não aqui. Ordem de deploy: api, depois
+dashboard e maintenance; contra um api sem o 27b, a aba BNAFAR diz "esta API
+ainda não tem o envio à BNAFAR — o api do módulo 27b precisa subir antes do
+maintenance" e a seção do OBM diz "o api ainda não tem a carga do OBM: suba o
+api do módulo 27b antes do maintenance". Em produção, os interruptores
+dependem do maintenance existir em produção, uma pendência da plataforma (Q18).
+
 **Mapas de campo (módulo 24c).** A tela **Mapas de campo**, no trilho, é da
 plataforma: o app de campo trabalha offline com um arquivo de mapa por
 município, recortado de uma base do Brasil (Protomaps, dados do OpenStreetMap).
