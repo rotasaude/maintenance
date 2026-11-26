@@ -77,7 +77,7 @@ export function anvisaImportText(r: AnvisaImportView): string {
 // DECODIFICADOS (obm_import.rb:20): 5.000.000, não 5 MiB. Igual ao teto passa.
 export const OBM_MAX_BYTES = 5_000_000;
 export const OBM_FILE_TOO_LARGE = "o arquivo passa de 5 MB"; // proposta
-export const OBM_OLD_API = "esta API ainda não tem a carga OBM — o api do módulo 27b precisa subir antes do maintenance"; // proposta
+export const OBM_OLD_API = "o api ainda não tem a carga do OBM: suba o api do módulo 27b antes do maintenance"; // fixada pelo coordenador
 
 export type ObmRejectedLineView = { line: number; column?: string | null; code: string };
 export type ObmImportView = {
@@ -98,13 +98,29 @@ export function obmImportErrorText(errors: ImportErrorView[]): string {
   return errors.map((e) => OBM_IMPORT_ERRORS[e.message] ?? importErrorText([ e ])).join("; ");
 }
 
+// Uma contagem com singular e plural de verdade; zero fica de fora. Nulo (não
+// esperado num ok) aparece como travessão, no plural, nunca some nem vira "null".
+function counted(n: number | null | undefined, one: string, many: string): string | null {
+  if (n === 0) return null;
+  return n === 1 ? `1 ${one}` : `${countText(n)} ${many}`;
+}
+
+// Frases propostas (exceto a do AMPP, mantida como está pelo coordenador).
 export function obmImportText(r: ObmImportView): string {
   if (!r.ok) return obmImportErrorText(r.errors);
-  const review = r.unmatched === 1
-    ? "1 apresentação sem item no catálogo vai para a lista de revisão."
-    : `${countText(r.unmatched)} apresentações sem item no catálogo vão para a lista de revisão.`;
-  return `OBM importado: ${countText(r.added)} entraram, ${countText(r.changed)} mudaram, ${countText(r.deactivated)} desativadas, ` +
-    `${countText(r.vmpLinked)} medicamentos ligados ao VMP. O AMPP passa a ser escolhido entre as apresentações de cada VMP. ${review}`;
+  const parts = [
+    counted(r.added, "entrou", "entraram"), // proposta
+    counted(r.changed, "mudou", "mudaram"), // proposta
+    counted(r.deactivated, "desativada", "desativadas"), // proposta
+    counted(r.vmpLinked, "medicamento ligado ao VMP", "medicamentos ligados ao VMP") // proposta
+  ].filter((p): p is string => p !== null);
+  const review = counted(r.unmatched,
+    "apresentação sem item no catálogo vai para a lista de revisão", // proposta
+    "apresentações sem item no catálogo vão para a lista de revisão"); // proposta
+  if (parts.length === 0 && review === null) return "OBM importado: nenhuma mudança"; // proposta
+  const head = parts.length > 0 ? `OBM importado: ${parts.join(", ")}.` : "OBM importado."; // proposta
+  const ampp = "O AMPP passa a ser escolhido entre as apresentações de cada VMP.";
+  return [ head, ampp, review === null ? null : `${review}.` ].filter(Boolean).join(" ");
 }
 
 // Códigos curtos da linha recusada (Q47; obm_import.rb), todas as frases propostas.

@@ -499,7 +499,7 @@ describe("MedicationCatalog — OBM", () => {
     renderScreen();
     const { section } = await chooseAndType(user, obmFile(), "123456");
     await user.click(within(section).getByRole("button", { name: "Importar OBM" }));
-    const OLD = "esta API ainda não tem a carga OBM — o api do módulo 27b precisa subir antes do maintenance";
+    const OLD = "o api ainda não tem a carga do OBM: suba o api do módulo 27b antes do maintenance";
     expect((await within(section).findByRole("alert")).textContent).toBe(OLD);
 
     await user.click(within(section).getByRole("button", { name: "mostrar as apresentações sem correspondência" }));

@@ -89,22 +89,39 @@ describe("OBM", () => {
   it("teto em bytes decodificados e as frases fixas", () => {
     expect(OBM_MAX_BYTES).toBe(5_000_000);
     expect(OBM_FILE_TOO_LARGE).toBe("o arquivo passa de 5 MB");
-    expect(OBM_OLD_API).toBe("esta API ainda não tem a carga OBM — o api do módulo 27b precisa subir antes do maintenance");
+    expect(OBM_OLD_API).toBe("o api ainda não tem a carga do OBM: suba o api do módulo 27b antes do maintenance");
   });
 
-  it("obmImportText: contagens, a escolha do AMPP e a lista de revisão", () => {
+  it("obmImportText: tudo 1, no singular", () => {
+    expect(obmImportText({ ok: true, added: 1, changed: 1, deactivated: 1, vmpLinked: 1, unmatched: 1, errors: [] }))
+      .toBe("OBM importado: 1 entrou, 1 mudou, 1 desativada, 1 medicamento ligado ao VMP. " +
+        "O AMPP passa a ser escolhido entre as apresentações de cada VMP. " +
+        "1 apresentação sem item no catálogo vai para a lista de revisão.");
+  });
+
+  it("obmImportText: tudo acima de 1, no plural", () => {
     expect(obmImportText({ ok: true, added: 1203, changed: 7, deactivated: 2, vmpLinked: 980, unmatched: 14, errors: [] }))
       .toBe("OBM importado: 1.203 entraram, 7 mudaram, 2 desativadas, 980 medicamentos ligados ao VMP. " +
         "O AMPP passa a ser escolhido entre as apresentações de cada VMP. " +
         "14 apresentações sem item no catálogo vão para a lista de revisão.");
-    expect(obmImportText({ ok: true, added: 0, changed: 0, deactivated: 0, vmpLinked: 0, unmatched: 1, errors: [] }))
-      .toBe("OBM importado: 0 entraram, 0 mudaram, 0 desativadas, 0 medicamentos ligados ao VMP. " +
-        "O AMPP passa a ser escolhido entre as apresentações de cada VMP. " +
-        "1 apresentação sem item no catálogo vai para a lista de revisão.");
-    expect(obmImportText({ ok: true, added: null, changed: null, deactivated: null, vmpLinked: null, unmatched: null, errors: [] }))
-      .toBe("OBM importado: — entraram, — mudaram, — desativadas, — medicamentos ligados ao VMP. " +
-        "O AMPP passa a ser escolhido entre as apresentações de cada VMP. " +
-        "— apresentações sem item no catálogo vão para a lista de revisão.");
+  });
+
+  it("obmImportText: misto, as contagens zero ficam de fora", () => {
+    expect(obmImportText({ ok: true, added: 0, changed: 3, deactivated: 0, vmpLinked: 1, unmatched: 0, errors: [] }))
+      .toBe("OBM importado: 3 mudaram, 1 medicamento ligado ao VMP. O AMPP passa a ser escolhido entre as apresentações de cada VMP.");
+    expect(obmImportText({ ok: true, added: 0, changed: 0, deactivated: 0, vmpLinked: 0, unmatched: 5, errors: [] }))
+      .toBe("OBM importado. O AMPP passa a ser escolhido entre as apresentações de cada VMP. " +
+        "5 apresentações sem item no catálogo vão para a lista de revisão.");
+  });
+
+  it("obmImportText: tudo zero, nenhuma mudança", () => {
+    expect(obmImportText({ ok: true, added: 0, changed: 0, deactivated: 0, vmpLinked: 0, unmatched: 0, errors: [] }))
+      .toBe("OBM importado: nenhuma mudança");
+  });
+
+  it("obmImportText: contagem nula (não esperada no ok) aparece como travessão, nunca null", () => {
+    expect(obmImportText({ ok: true, added: null, changed: 2, deactivated: 0, vmpLinked: 0, unmatched: 0, errors: [] }))
+      .toBe("OBM importado: — entraram, 2 mudaram. O AMPP passa a ser escolhido entre as apresentações de cada VMP.");
   });
 
   it("obmImportText recusado: as frases do OBM, o resto pelo importErrorText, desconhecido cru", () => {
