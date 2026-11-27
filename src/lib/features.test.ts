@@ -445,3 +445,33 @@ describe("módulo 27b", () => {
     expect(missingText("bnafar_catalog_missing")).toBe("bnafar_catalog_missing");
   });
 });
+
+describe("módulo 26c", () => {
+  it("rótulo do envio da regulação", () => {
+    expect(featureLabel("rnds_regulation")).toBe("Envio da regulação à RNDS");
+  });
+
+  it("frases de pré-requisito da regulação e do simulado", () => {
+    expect(missingText("credential_missing:rnds_regulation"))
+      .toBe("credencial RNDS da regulação não cadastrada (o administrador da cidade grava no dashboard)");
+    expect(missingText("credential_unauthorized:rnds_regulation")).toBe("credencial RNDS da regulação recusada no último teste");
+    expect(missingText("care_regulation_disabled")).toBe("regulação municipal (care_regulation) desligada ou incompleta");
+    expect(missingText("rnds_sending_disabled")).toBe("ligue antes um dos envios à RNDS (vacina ou regulação)");
+  });
+
+  it("missingSummary junta as duas frases", () => {
+    expect(missingSummary([ "credential_missing:rnds_regulation", "uf_missing" ])).toBe(
+      "credencial RNDS da regulação não cadastrada (o administrador da cidade grava no dashboard); UF não preenchida"
+    );
+  });
+
+  it("código futuro volta cru", () => {
+    expect(missingText("regulation_settings_missing")).toBe("regulation_settings_missing");
+  });
+
+  it("os do 29 não mudam", () => {
+    expect(featureLabel("rnds_mock")).toBe("RNDS simulada (desenvolvimento)");
+    expect(missingText("rnds_immunization_disabled")).toBe("envio das vacinas à RNDS (rnds_immunization) desligado");
+    expect(missingText("credential_missing:rnds")).toBe("credencial RNDS não cadastrada");
+  });
+});

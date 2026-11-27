@@ -8,7 +8,7 @@ import { PSC_MOCK_NOTICE, PSC_REAL_NOTICE } from "../lib/signature";
 import { SNCR_MOCK_NOTICE, SNCR_REAL_NOTICE } from "../lib/sncr";
 import { FAKE_LAB_NOTICE } from "../lib/exams";
 import { FAKE_MIDDLEWARE_NOTICE } from "../lib/lab";
-import { RNDS_MOCK_NOTICE } from "../lib/rnds";
+import { RNDS_MOCK_NOTICE, RNDS_MOCK_NOTICE_BOTH, RNDS_MOCK_NOTICE_IDLE, RNDS_MOCK_NOTICE_REGULATION } from "../lib/rnds";
 import { BNAFAR_MOCK_NOTICE } from "../lib/bnafar";
 
 afterEach(cleanup);
@@ -1926,7 +1926,7 @@ describe("FeaturesTab — RNDS simulada (módulo 29)", () => {
       { ...MOCK_ON, usable: false, missing: [ "rnds_immunization_disabled" ] }
     ])));
     renderTab();
-    expect((await screen.findByRole("note", { name: "modo da RNDS" })).textContent).toBe(RNDS_MOCK_NOTICE);
+    expect((await screen.findByRole("note", { name: "modo da RNDS" })).textContent).toBe(RNDS_MOCK_NOTICE_IDLE);
     expect(screen.getByText("envio das vacinas à RNDS (rnds_immunization) desligado")).not.toBeNull();
   });
 
@@ -3055,5 +3055,134 @@ describe("FeaturesTab — envio à BNAFAR (módulo 27b)", () => {
 
     expect(await screen.findByText("bnafar_catalog_missing")).not.toBeNull();
     expect(screen.queryByRole("note", { name: "modo da BNAFAR" })).toBeNull();
+  });
+});
+
+describe("FeaturesTab — envio da regulação à RNDS (módulo 26c)", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+  beforeEach(() => { fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock); });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const RG_ON: Feature = { key: "care_regulation",
+    description: "Regulação municipal: pedido de regulação na consulta, fila por cor e espera, ofertas e cotas por prestador e convivência com o sistema do estado",
+    enabled: true, usable: true, missing: [], changedAt: "2026-11-27T12:00:00Z", changedBy: "dev@local" };
+  const RR_OFF: Feature = { key: "rnds_regulation", description: "Envio da regulação à RNDS",
+    enabled: false, usable: false, missing: [], changedAt: null, changedBy: null };
+  const RR_ON: Feature = { ...RR_OFF, enabled: true, usable: true, changedAt: "2026-11-27T13:00:00Z", changedBy: "dev@local" };
+  const RR_BLOCKED: Feature = { ...RR_ON, usable: false, missing: [ "credential_missing:rnds_regulation", "uf_missing" ] };
+  const VAC_OFF: Feature = { key: "rnds_immunization", description: "Envio das doses aplicadas à RNDS (RIA-R 2.0)",
+    enabled: false, usable: false, missing: [], changedAt: null, changedBy: null };
+  const VAC_ON: Feature = { ...VAC_OFF, enabled: true, usable: true, changedAt: "2026-11-27T11:00:00Z", changedBy: "dev@local" };
+  const MOCK_ON: Feature = { key: "rnds_mock", description: "RNDS simulada (desenvolvimento) — envio sem validade",
+    enabled: true, usable: true, missing: [], changedAt: "2026-11-27T11:30:00Z", changedBy: "dev@local" };
+  const MOCK_BLOCKED: Feature = { ...MOCK_ON, usable: false, missing: [ "rnds_sending_disabled" ] };
+
+  function mockWithMutation(initial: Feature[], after: Feature[], requested: Feature) {
+    let listed = initial;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      const body = bodyOf([ url, init ]);
+      if (body.query.includes("mutation SetCityFeature")) {
+        listed = after;
+        return Promise.resolve(reply(200, { data: { setCityFeature: { ok: true, errors: [], feature: requested } } }));
+      }
+      return Promise.resolve(featuresReply(listed, { recordMode: "record" }));
+    });
+  }
+
+  it("aparece com o nome em português e a descrição do api", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(featuresReply([ RG_ON, RR_OFF ], { recordMode: "record" })));
+    renderTab();
+
+    expect(await screen.findByText("rnds_regulation")).not.toBeNull();
+    expect(screen.getAllByText("Envio da regulação à RNDS").length).toBeGreaterThan(0);
+    expect(screen.getByText(RR_OFF.description, { selector: "p, div, span" })).not.toBeNull();
+    expect(document.body.textContent).not.toMatch(/undefined|null/);
+  });
+
+  it("ligar a regulação sem credencial e sem UF: as duas frases", async () => {
+    const user = userEvent.setup();
+    mockWithMutation([ RG_ON, RR_OFF ], [ RG_ON, RR_BLOCKED ], RR_BLOCKED);
+    renderTab();
+
+    await screen.findByText("rnds_regulation");
+    await user.click(screen.getByRole("button", { name: "ligar" }));
+    await user.click(await screen.findByRole("button", { name: "confirmar: ligar rnds_regulation" }));
+    await waitFor(() => expect(calls(fetchMock, "mutation SetCityFeature")).toHaveLength(1));
+    expect(bodyOf(calls(fetchMock, "mutation SetCityFeature")[0]).variables)
+      .toEqual({ citySlug: "sp", key: "rnds_regulation", enabled: true });
+    expect(await screen.findByText("ligada, falta pré-requisito")).not.toBeNull();
+    expect(screen.getByText(
+      "credencial RNDS da regulação não cadastrada (o administrador da cidade grava no dashboard); UF não preenchida"
+    )).not.toBeNull();
+    expect(screen.getAllByText("ligada e utilizável")).toHaveLength(1); // só care_regulation
+  });
+
+  it("sem a regulação municipal: a frase do 26a", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(featuresReply([
+      { ...RR_ON, usable: false, missing: [ "care_regulation_disabled" ] }
+    ], { recordMode: "record" })));
+    renderTab();
+
+    expect(await screen.findByText("regulação municipal (care_regulation) desligada ou incompleta")).not.toBeNull();
+  });
+
+  it("desligar a regulação deixa o simulado ligado, com o motivo e o aviso de nada enviado", async () => {
+    const user = userEvent.setup();
+    const RR_OFF_NOW: Feature = { ...RR_OFF, changedAt: "2026-11-27T15:00:00Z", changedBy: "dev@local" };
+    mockWithMutation([ VAC_OFF, RR_ON, MOCK_ON ], [ VAC_OFF, RR_OFF_NOW, MOCK_BLOCKED ], RR_OFF_NOW);
+    renderTab();
+
+    await screen.findByText("rnds_regulation");
+    await user.click(screen.getAllByRole("button", { name: "desligar" })[0]);
+    await user.click(await screen.findByRole("button", { name: "confirmar: desligar rnds_regulation" }));
+    expect(await screen.findByText("ligue antes um dos envios à RNDS (vacina ou regulação)")).not.toBeNull();
+    expect(calls(fetchMock, "mutation SetCityFeature")).toHaveLength(1);
+    expect(bodyOf(calls(fetchMock, "mutation SetCityFeature")[0]).variables)
+      .toEqual({ citySlug: "sp", key: "rnds_regulation", enabled: false });
+    expect(screen.getByText("ligada, falta pré-requisito")).not.toBeNull();
+    expect((await screen.findByRole("note", { name: "modo da RNDS" })).textContent).toBe(RNDS_MOCK_NOTICE_IDLE);
+    expect(document.body.textContent).not.toMatch(/apaga|exclu/i);
+  });
+
+  it("simulado: o aviso cita só os envios ligados", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(featuresReply([ VAC_OFF, RR_ON, MOCK_ON ], { recordMode: "record" })));
+    const first = renderTab();
+    const note = await screen.findByRole("note", { name: "modo da RNDS" });
+    expect(note.textContent).toBe(RNDS_MOCK_NOTICE_REGULATION);
+    expect(note.textContent).not.toMatch(/vacina/);
+    first.unmount();
+
+    fetchMock.mockImplementation(() => Promise.resolve(featuresReply([ VAC_ON, RR_ON, MOCK_ON ], { recordMode: "record" })));
+    renderTab();
+    expect((await screen.findByRole("note", { name: "modo da RNDS" })).textContent).toBe(RNDS_MOCK_NOTICE_BOTH);
+  });
+
+  it("api sem o 26c: a frase antiga e nenhuma chave nova", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(featuresReply([
+      VAC_OFF, { ...MOCK_ON, usable: false, missing: [ "rnds_immunization_disabled" ] }
+    ], { recordMode: "record" })));
+    renderTab();
+
+    expect(await screen.findByText("envio das vacinas à RNDS (rnds_immunization) desligado")).not.toBeNull();
+    expect(screen.queryByText("rnds_regulation")).toBeNull();
+    expect(screen.getByRole("note", { name: "modo da RNDS" }).textContent).toBe(RNDS_MOCK_NOTICE_IDLE);
+  });
+
+  it("missing desconhecido da regulação aparece cru", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(featuresReply([
+      { ...RR_ON, usable: false, missing: [ "rira_profile_missing" ] }
+    ], { recordMode: "record" })));
+    renderTab();
+
+    expect(await screen.findByText("rira_profile_missing")).not.toBeNull();
+  });
+
+  it("produção: sem rnds_mock, a regulação aparece e nenhum aviso", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(featuresReply([ RG_ON, RR_ON ], { recordMode: "record" })));
+    renderTab();
+
+    expect(await screen.findByText("rnds_regulation")).not.toBeNull();
+    expect(screen.queryByRole("note", { name: "modo da RNDS" })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/SIMULAD/);
   });
 });

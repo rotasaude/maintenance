@@ -20,7 +20,7 @@ import { SncrPlatformPanel } from "./SncrPlatformPanel";
 import { CONTROLLED_KEY, SNCR_MOCK_NOTICE, sncrModeNotice } from "../lib/sncr";
 import { FAKE_LAB_NOTICE, fakeLabOn } from "../lib/exams";
 import { FAKE_MIDDLEWARE_NOTICE, fakeMiddlewareOn } from "../lib/lab";
-import { RNDS_MOCK_NOTICE, rndsMockOn } from "../lib/rnds";
+import { rndsMockNotice } from "../lib/rnds";
 import { BNAFAR_MOCK_NOTICE, bnafarMockOn } from "../lib/bnafar";
 import { PecConfigPanel } from "./PecConfigPanel";
 import { PEC_EXTERNAL_KEY } from "../lib/pec";
@@ -135,8 +135,9 @@ export function FeaturesTab({ slug }: { slug: string }) {
   const labSimulated = city ? fakeLabOn(city.features) : false;
   // Módulo 21b: aviso pelo estado LIGADO de fake_middleware (ausente em produção).
   const middlewareSimulated = city ? fakeMiddlewareOn(city.features) : false;
-  // Módulo 29: aviso pelo estado LIGADO de rnds_mock (ausente em produção).
-  const rndsSimulated = city ? rndsMockOn(city.features) : false;
+  // Módulos 29 e 26c (Q14): aviso pelo estado LIGADO de rnds_mock (ausente em
+  // produção), citando só os envios ligados.
+  const rndsNotice = city ? rndsMockNotice(city.features) : null;
   // Módulo 27b: aviso pelo estado LIGADO de bnafar_mock (ausente em produção).
   const bnafarSimulated = city ? bnafarMockOn(city.features) : false;
   const ibge = profileErr ? `indisponível (${profileErr.code})` : ibgeCodeText(city?.profile?.ibgeCode);
@@ -184,9 +185,9 @@ export function FeaturesTab({ slug }: { slug: string }) {
                 {FAKE_MIDDLEWARE_NOTICE}
               </p>
             )}
-            {rndsSimulated && (
+            {rndsNotice && (
               <p role="note" aria-label="modo da RNDS" style={{ margin: 0, fontSize: 12.5, fontWeight: 600, color: "var(--warn)" }}>
-                {RNDS_MOCK_NOTICE}
+                {rndsNotice}
               </p>
             )}
             {bnafarSimulated && (
