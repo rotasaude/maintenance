@@ -66,6 +66,13 @@ const MISSING_LABELS: Record<string, string> = {
   rnds_immunization_disabled: "envio das vacinas à RNDS (rnds_immunization) desligado",
   "credential_missing:rnds": "credencial RNDS não cadastrada",
   "credential_unauthorized:rnds": "credencial RNDS recusada no último teste",
+  // Módulo 26c: rnds_regulation exige care_regulation, a credencial rnds_regulation
+  // (gravada no dashboard), IBGE e UF; rnds_mock exige um dos dois envios
+  // (rnds_sending_disabled, Q14), e o aviso cita só os envios ligados.
+  "credential_missing:rnds_regulation": "credencial RNDS da regulação não cadastrada (o administrador da cidade grava no dashboard)",
+  "credential_unauthorized:rnds_regulation": "credencial RNDS da regulação recusada no último teste",
+  care_regulation_disabled: "regulação municipal (care_regulation) desligada ou incompleta",
+  rnds_sending_disabled: "ligue antes um dos envios à RNDS (vacina ou regulação)",
   vaccination_catalog_under_review: "catálogo de imunobiológicos em revisão",
   // Módulo 30 (ADR 0048): tfd exige sanitary_transport e clinical_record (frase do 19b, acima).
   sanitary_transport_disabled: "transporte sanitário (sanitary_transport) desligado",
@@ -167,7 +174,9 @@ const FEATURE_LABELS: Record<string, string> = {
   bnafar_medications: "BNAFAR: medicamentos",
   bnafar_vector_supplies: "BNAFAR: endemias e zoonoses",
   bnafar_vaccines: "BNAFAR: vacinas",
-  bnafar_mock: "BNAFAR simulado"
+  bnafar_mock: "BNAFAR simulado",
+  // Módulo 26c (Q14): ver o comentário de MISSING_LABELS.
+  rnds_regulation: "Envio da regulação à RNDS"
 };
 
 export function featureLabel(key: string): string | null {
