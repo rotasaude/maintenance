@@ -338,7 +338,7 @@ por aqui. Ordem de deploy: api → dashboard → maintenance; contra um api sem 
 `vaccination` só em cidade `record` (cidade `integrated` vacina no PEC, que já
 envia à RNDS). `rnds_immunization` exige a credencial `rnds`, gravada pelo
 administrador municipal no dashboard (certificado A1; nunca passa por aqui).
-`rnds_mock` só existe fora de produção, com aviso na aba. Desligar não apaga
+`rnds_mock` só existe fora de produção, vale para os dois envios (vacinas e, desde o módulo 26c, regulação), exige um deles ligado e tem aviso na aba. Desligar não apaga
 doses, cadernetas nem estoque (a exclusão LGPD retém a dose). Ordem de deploy:
 api → dashboard → wpda → maintenance; contra um api sem o 29, as chaves só não
 aparecem.
@@ -486,6 +486,25 @@ ainda não tem o envio à BNAFAR: suba o api do módulo 27b antes do
 maintenance" e a seção do OBM diz "o api ainda não tem a carga do OBM: suba o
 api do módulo 27b antes do maintenance". Em produção, os interruptores
 dependem do maintenance existir em produção, uma pendência da plataforma (Q18).
+
+**Envio da regulação à RNDS (módulo 26c).** Um interruptor na aba
+**Funcionalidades**: `rnds_regulation` ("Envio da regulação à RNDS"). Exige
+`care_regulation`, o código IBGE e a UF da cidade e a credencial
+`rnds_regulation`; sem elas, a linha diz "regulação municipal
+(care_regulation) desligada ou incompleta", "credencial RNDS da regulação não
+cadastrada (o administrador da cidade grava no dashboard)" ou, se recusada no
+último teste, "credencial RNDS da regulação recusada no último teste". A
+credencial é da cidade e é gravada no dashboard pelo `municipal_admin`
+(certificado, identificador do solicitante e CNS do responsável): nada dela
+passa por aqui. Ao ligar, a carga inicial manda os pedidos abertos e os
+encerrados nos últimos 30 dias, no ritmo de 60 por minuto. Desligar não apaga
+nada do que foi enviado: as linhas continuam calculadas, mas nada sai. O
+`rnds_mock` manda ao simulado os envios ligados, só fora de produção, e o aviso
+da aba diz quais (vacinas, regulação, os dois ou nenhum); sem nenhum envio
+ligado, a linha dele diz "ligue antes um dos envios à RNDS (vacina ou
+regulação)". Desligar `rnds_regulation` não desliga o `rnds_mock`. Ordem de
+deploy: api, depois dashboard e maintenance; contra um api sem o 26c, a chave
+só não aparece.
 
 **Mapas de campo (módulo 24c).** A tela **Mapas de campo**, no trilho, é da
 plataforma: o app de campo trabalha offline com um arquivo de mapa por
