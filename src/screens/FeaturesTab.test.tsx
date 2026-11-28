@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -3132,8 +3132,8 @@ describe("FeaturesTab — envio da regulação à RNDS (módulo 26c)", () => {
     mockWithMutation([ VAC_OFF, RR_ON, MOCK_ON ], [ VAC_OFF, RR_OFF_NOW, MOCK_BLOCKED ], RR_OFF_NOW);
     renderTab();
 
-    await screen.findByText("rnds_regulation");
-    await user.click(screen.getAllByRole("button", { name: "desligar" })[0]);
+    const row = (await screen.findByText("rnds_regulation")).closest("tr") as HTMLElement;
+    await user.click(within(row).getByRole("button", { name: "desligar" }));
     await user.click(await screen.findByRole("button", { name: "confirmar: desligar rnds_regulation" }));
     expect(await screen.findByText("ligue antes um dos envios à RNDS (vacina ou regulação)")).not.toBeNull();
     expect(calls(fetchMock, "mutation SetCityFeature")).toHaveLength(1);
