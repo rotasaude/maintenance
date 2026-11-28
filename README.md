@@ -489,7 +489,7 @@ dependem do maintenance existir em produção, uma pendência da plataforma (Q18
 
 **Envio da regulação à RNDS (módulo 26c).** Um interruptor na aba
 **Funcionalidades**: `rnds_regulation` ("Envio da regulação à RNDS"). Exige
-`care_regulation`, o código IBGE e a UF da cidade e a credencial
+`care_regulation`, o código IBGE e a UF da cidade, e a credencial
 `rnds_regulation`; sem elas, a linha diz "regulação municipal
 (care_regulation) desligada ou incompleta", "credencial RNDS da regulação não
 cadastrada (o administrador da cidade grava no dashboard)" ou, se recusada no
