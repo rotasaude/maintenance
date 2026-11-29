@@ -538,9 +538,9 @@ contra um api sem o 19c, só a tela Medicamentos mostra o aviso.
 desligada" e, em `supply_programs`, "insumos na farmácia (pharmacy_supplies)
 desligados". `supply_programs` ("Programas de insumos (diabetes e estomia)")
 exige `pharmacy_supplies` e `clinical_record`; sem o prontuário, a linha diz
-"prontuário da atenção primária (clinical_record) desligado". A aba não liga nem desliga um pelo outro:
-desligar `pharmacy_supplies` deixa `supply_programs` como "ligada, falta
-pré-requisito". Os dois existem em todos os ambientes, sem simulado. A bolsa de
+"prontuário da atenção primária (clinical_record) desligado". A aba não liga
+nem desliga um pelo outro: desligar `pharmacy_supplies` deixa
+`supply_programs` como "ligada, falta pré-requisito". Os dois existem em todos os ambientes, sem simulado. A bolsa de
 estomia no faturamento exige também `procedure_billing`, o que é conferido na
 entrega e não no interruptor. Na tela **Medicamentos**, o painel "Catálogo de
 materiais" tem o botão "Importar catálogo de materiais", com uma confirmação e
@@ -558,7 +558,7 @@ dashboard, e nenhum desses dados passa por aqui. Ordem de deploy: api, depois
 dashboard e maintenance; contra um api sem o 27, o painel de materiais diz
 "esta API ainda não tem o catálogo de materiais — o api do módulo 27 precisa
 subir antes do maintenance". O teste do catálogo público que proíbe
-"insumo|material" muda no fechamento do módulo, no `apps/catalog` (§8), e não
+"insumo|material" muda no fechamento do módulo, no `apps/catalog`, e não
 aqui.
 
 > **Ordem de deploy:** o `api` sobe **antes** do maintenance. Contra um api
