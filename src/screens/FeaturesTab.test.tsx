@@ -3186,3 +3186,91 @@ describe("FeaturesTab — envio da regulação à RNDS (módulo 26c)", () => {
     expect(document.body.textContent).not.toMatch(/SIMULAD/);
   });
 });
+
+describe("FeaturesTab — insumos na farmácia (módulo 27)", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+  beforeEach(() => { fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock); });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const SUP_OFF: Feature = { key: "pharmacy_supplies", description: "Insumos na farmácia",
+    enabled: false, usable: false, missing: [], changedAt: null, changedBy: null };
+  const SUP_ON: Feature = { ...SUP_OFF, enabled: true, usable: true, changedAt: "2026-11-29T12:00:00Z", changedBy: "dev@local" };
+  const SUP_BLOCKED: Feature = { ...SUP_ON, usable: false, missing: [ "pharmacy_disabled" ] };
+  const PROG_OFF: Feature = { key: "supply_programs", description: "Programas de insumos (diabetes e estomia)",
+    enabled: false, usable: false, missing: [], changedAt: null, changedBy: null };
+  const PROG_ON: Feature = { ...PROG_OFF, enabled: true, usable: true, changedAt: "2026-11-29T13:00:00Z", changedBy: "dev@local" };
+  const PROG_BLOCKED: Feature = { ...PROG_ON, usable: false, missing: [ "pharmacy_supplies_disabled" ] };
+  const PROG_NO_RECORD: Feature = { ...PROG_ON, usable: false, missing: [ "clinical_record_disabled" ] };
+
+  function mockWithMutation(initial: Feature[], after: Feature[], requested: Feature) {
+    let listed = initial;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      const body = bodyOf([ url, init ]);
+      if (body.query.includes("mutation SetCityFeature")) {
+        listed = after;
+        return Promise.resolve(reply(200, { data: { setCityFeature: { ok: true, errors: [], feature: requested } } }));
+      }
+      return Promise.resolve(featuresReply(listed, { recordMode: "record" }));
+    });
+  }
+
+  it("as duas chaves com nome e descrição do api", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(featuresReply([ SUP_OFF, PROG_OFF ], { recordMode: "record" })));
+    renderTab();
+
+    expect(await screen.findByText("pharmacy_supplies")).not.toBeNull();
+    expect(screen.getByText("supply_programs")).not.toBeNull();
+    // a descrição do api é igual ao rótulo: cada texto aparece na chave e na coluna de descrição
+    expect(screen.getAllByText("Insumos na farmácia")).toHaveLength(2);
+    expect(screen.getAllByText("Programas de insumos (diabetes e estomia)")).toHaveLength(2);
+    expect(screen.getAllByText("desligada")).toHaveLength(2);
+    expect(document.body.textContent).not.toMatch(/undefined|null/);
+  });
+
+  it("ligar os insumos sem a farmácia: ligada, falta a farmácia", async () => {
+    const user = userEvent.setup();
+    mockWithMutation([ SUP_OFF ], [ SUP_BLOCKED ], SUP_BLOCKED);
+    renderTab();
+
+    await screen.findByText("pharmacy_supplies");
+    await user.click(screen.getByRole("button", { name: "ligar" }));
+    await user.click(await screen.findByRole("button", { name: "confirmar: ligar pharmacy_supplies" }));
+    await waitFor(() => expect(calls(fetchMock, "mutation SetCityFeature")).toHaveLength(1));
+    expect(bodyOf(calls(fetchMock, "mutation SetCityFeature")[0]).variables)
+      .toEqual({ citySlug: "sp", key: "pharmacy_supplies", enabled: true });
+    expect(await screen.findByText("ligada, falta pré-requisito")).not.toBeNull();
+    expect(screen.getByText("farmácia e almoxarifado (pharmacy) desligada")).not.toBeNull();
+  });
+
+  it("desligar os insumos não desliga os programas", async () => {
+    const user = userEvent.setup();
+    const SUP_OFF_NOW: Feature = { ...SUP_ON, enabled: false, usable: false };
+    mockWithMutation([ SUP_ON, PROG_ON ], [ SUP_OFF_NOW, PROG_BLOCKED ], SUP_OFF_NOW);
+    renderTab();
+
+    const row = (await screen.findByText("pharmacy_supplies")).closest("tr") as HTMLElement;
+    await user.click(within(row).getByRole("button", { name: "desligar" }));
+    await user.click(await screen.findByRole("button", { name: "confirmar: desligar pharmacy_supplies" }));
+    expect(await screen.findByText("insumos na farmácia (pharmacy_supplies) desligados")).not.toBeNull();
+    expect(calls(fetchMock, "mutation SetCityFeature")).toHaveLength(1);
+    expect(bodyOf(calls(fetchMock, "mutation SetCityFeature")[0]).variables)
+      .toEqual({ citySlug: "sp", key: "pharmacy_supplies", enabled: false });
+    expect(screen.getByText("ligada, falta pré-requisito")).not.toBeNull();
+  });
+
+  it("programas sem prontuário", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(featuresReply([ SUP_ON, PROG_NO_RECORD ], { recordMode: "record" })));
+    renderTab();
+
+    expect(await screen.findByText("prontuário da atenção primária (clinical_record) desligado")).not.toBeNull();
+  });
+
+  it("missing desconhecido aparece cru", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(featuresReply([
+      { ...PROG_ON, usable: false, missing: [ "supply_catalog_missing" ] }
+    ], { recordMode: "record" })));
+    renderTab();
+
+    expect(await screen.findByText("supply_catalog_missing")).not.toBeNull();
+  });
+});

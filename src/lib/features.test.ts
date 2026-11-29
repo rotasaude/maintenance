@@ -475,3 +475,30 @@ describe("módulo 26c", () => {
     expect(missingText("credential_missing:rnds")).toBe("credencial RNDS não cadastrada");
   });
 });
+
+describe("módulo 27 — insumos", () => {
+  it("rótulos dos dois interruptores", () => {
+    expect(featureLabel("pharmacy_supplies")).toBe("Insumos na farmácia");
+    expect(featureLabel("supply_programs")).toBe("Programas de insumos (diabetes e estomia)");
+  });
+
+  it("frase do pré-requisito dos insumos", () => {
+    expect(missingText("pharmacy_supplies_disabled")).toBe("insumos na farmácia (pharmacy_supplies) desligados");
+  });
+
+  it("missingSummary junta as duas frases", () => {
+    expect(missingSummary([ "pharmacy_supplies_disabled", "clinical_record_disabled" ])).toBe(
+      "insumos na farmácia (pharmacy_supplies) desligados; prontuário da atenção primária (clinical_record) desligado"
+    );
+  });
+
+  it("código futuro volta cru", () => {
+    expect(missingText("supply_catalog_missing")).toBe("supply_catalog_missing");
+  });
+
+  it("pharmacy e zoonoses não mudam", () => {
+    expect(featureLabel("pharmacy")).toBe("Farmácia e almoxarifado");
+    expect(missingText("pharmacy_disabled")).toBe("farmácia e almoxarifado (pharmacy) desligada");
+    expect(featureLabel("zoonoses")).toBe("Centro de zoonoses");
+  });
+});
