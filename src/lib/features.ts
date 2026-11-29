@@ -90,6 +90,8 @@ const MISSING_LABELS: Record<string, string> = {
   "credential_unauthorized:bnafar": "credencial BNAFAR recusada no último teste",
   bnafar_disabled: "envio à BNAFAR (bnafar) desligado",
   vector_supplies_disabled: "vigilância ambiental (vector_control) e centro de zoonoses (zoonoses) desligados ou incompletos",
+  // Módulo 27 (insumos): pharmacy_supplies exige pharmacy; supply_programs exige pharmacy_supplies e clinical_record (missing: pharmacy_supplies_disabled, clinical_record_disabled). Todos os ambientes, sem simulado; a bolsa no faturamento exige também procedure_billing, conferido na entrega.
+  pharmacy_supplies_disabled: "insumos na farmácia (pharmacy_supplies) desligados",
   // O api não conseguiu ler o banco da cidade: usable vem false sem que se
   // saiba o que de fato falta (contratos §3). O liga/desliga continua.
   city_unreachable: "banco da cidade inalcançável — não deu para conferir"
@@ -176,7 +178,10 @@ const FEATURE_LABELS: Record<string, string> = {
   bnafar_vaccines: "BNAFAR: vacinas",
   bnafar_mock: "BNAFAR simulado",
   // Módulo 26c (Q14): ver o comentário de MISSING_LABELS.
-  rnds_regulation: "Envio da regulação à RNDS"
+  rnds_regulation: "Envio da regulação à RNDS",
+  // Módulo 27 (insumos): ver o comentário de MISSING_LABELS.
+  pharmacy_supplies: "Insumos na farmácia",
+  supply_programs: "Programas de insumos (diabetes e estomia)"
 };
 
 export function featureLabel(key: string): string | null {
