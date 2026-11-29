@@ -368,15 +368,18 @@ describe("MedicationCatalog — OBM", () => {
 
   it("o duplo clique manda uma mutation", async () => {
     const user = userEvent.setup();
+    let finish: (r: Response) => void = () => {};
     route(fetchMock, {
       "query MedicationCatalog": () => catalogReply(),
-      "mutation ImportObmCatalog": () => new Promise<Response>(() => {})
+      "mutation ImportObmCatalog": () => new Promise<Response>((resolve) => { finish = resolve; })
     });
     renderScreen();
     const { section } = await chooseAndType(user, obmFile(), "123456");
     await user.dblClick(within(section).getByRole("button", { name: "Importar OBM" }));
     await waitFor(() => expect(calls(fetchMock, "mutation ImportObmCatalog")).toHaveLength(1));
-    await new Promise((r) => setTimeout(r, 20));
+    // Resolve a importação e espera o estado final: só então a contagem é definitiva.
+    finish(obmReply(OBM_OK));
+    expect((await within(section).findByRole("status")).textContent).toContain("OBM importado:");
     expect(calls(fetchMock, "mutation ImportObmCatalog")).toHaveLength(1);
   });
 
@@ -639,11 +642,10 @@ describe("MedicationCatalog — uma importação por vez entre as quatro (módul
     expect(await disabled(medications, "importar as listas da Anvisa")).toBe(true);
     expect(await disabled(screen.getByRole("region", { name: OBM_SECTION }), "Importar OBM")).toBe(true);
     expect(await disabled(panel, "…")).toBe(true);
-    await new Promise((r) => setTimeout(r, 20));
-    expect(calls(fetchMock, "mutation ImportSupplyCatalog")).toHaveLength(1);
 
     finish(reply(200, { data: { importSupplyCatalog: { ok: true, releaseId: "s2", added: 3, changed: 0, removed: 0, errors: [] } } }));
     expect(await within(panel).findByText("Catálogo de materiais importado: 3 entraram, 0 mudaram, 0 saíram.")).not.toBeNull();
+    expect(calls(fetchMock, "mutation ImportSupplyCatalog")).toHaveLength(1);
     await waitFor(() => expect(screen.queryByText(IMPORT_RUNNING)).toBeNull());
     expect(await disabled(medications, "importar o CATMAT")).toBe(false);
     expect(await disabled(screen.getByRole("region", { name: OBM_SECTION }), "Importar OBM")).toBe(false);
