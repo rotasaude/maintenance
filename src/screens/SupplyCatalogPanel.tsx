@@ -97,7 +97,11 @@ export function SupplyCatalogPanel({ disabled, onRunningChange }: Props) {
   });
 
   const running = supplyImport.isPending;
-  useEffect(() => { onRunningChange(running); }, [ running, onRunningChange ]);
+  useEffect(() => {
+    onRunningChange(running);
+    // Desmontar durante a importação não pode deixar o pai travado.
+    return running ? () => onRunningChange(false) : undefined;
+  }, [ running, onRunningChange ]);
 
   const catalog = query.data?.data?.supplyCatalog ?? null;
   const fieldError = query.data?.fieldErrors[0];

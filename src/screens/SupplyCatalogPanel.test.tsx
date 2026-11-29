@@ -176,6 +176,24 @@ describe("SupplyCatalogPanel", () => {
     expect(calls(fetchMock, "mutation ImportSupplyCatalog")).toHaveLength(1);
   });
 
+  it("desmontar durante a importação libera o bloqueio do pai", async () => {
+    const user = userEvent.setup();
+    const running: boolean[] = [];
+    route(fetchMock, {
+      "query SupplyCatalog": () => catalogReply(),
+      "mutation ImportSupplyCatalog": () => new Promise<Response>(() => {})
+    });
+    const { unmount } = renderPanel({ onRunningChange: (r) => running.push(r) });
+
+    const panel = await screen.findByRole("region", { name: TITLE });
+    await user.click(await within(panel).findByRole("button", { name: "Importar catálogo de materiais" }));
+    await user.click(within(panel).getByRole("button", { name: "confirmar: importar o catálogo de materiais agora" }));
+    await waitFor(() => expect(running.at(-1)).toBe(true));
+
+    unmount();
+    expect(running.at(-1)).toBe(false);
+  });
+
   it("disabled: o botão de importar fica desabilitado", async () => {
     route(fetchMock, { "query SupplyCatalog": () => catalogReply() });
     renderPanel({ disabled: true });
