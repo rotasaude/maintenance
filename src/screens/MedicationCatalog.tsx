@@ -16,6 +16,11 @@
 // arquivo nunca irem ao cache de mutations (pré-voo F-08). A lista de revisão
 // do OBM tem consulta própria, ligada só a pedido: contra um api sem o 27b,
 // só a seção do OBM cai. Frases que o contrato não fixa são PROPOSTAS.
+//
+// Módulo 27 (pré-voo P4, T2-2): o catálogo de materiais é um painel com
+// consulta própria, montado fora do `catalog &&` (um api sem o 19c não o
+// derruba). Uma importação por vez entre as quatro (CATMAT, Anvisa, OBM e
+// materiais), só na tela: o api não trava medicamentos contra materiais.
 import { useRef, useState, type CSSProperties } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { gql } from "../lib/api";
@@ -37,6 +42,7 @@ import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "../components/ErrorState";
 import { STEP_UP_CODE, STEP_UP_CODE_HELP_TEXT, StepUpCodeError } from "../components/StepUpCode";
 import { CODE_MISSING_TEXT } from "./NotifiableDiseaseListForm";
+import { SupplyCatalogPanel } from "./SupplyCatalogPanel";
 
 const MedicationCatalogQuery = graphql(`
   query MedicationCatalog($first: Int!) {
@@ -142,7 +148,9 @@ export function MedicationCatalog() {
   });
 
   const [ obmBusy, setObmBusy ] = useState(false);
-  const running = catalogImport.isPending || anvisaImport.isPending || obmBusy;
+  const [ supplyBusy, setSupplyBusy ] = useState(false);
+  const medicationRunning = catalogImport.isPending || anvisaImport.isPending;
+  const running = medicationRunning || obmBusy || supplyBusy;
   const catalog = query.data?.data?.medicationCatalog ?? null;
   const fieldError = query.data?.fieldErrors[0];
   const review: ReviewItemView[] = catalog?.reviewItems ?? [];
@@ -186,7 +194,7 @@ export function MedicationCatalog() {
       </section>
 
       {catalog && (
-        <ObmImport blocked={catalogImport.isPending || anvisaImport.isPending} onBusy={setObmBusy}
+        <ObmImport blocked={medicationRunning || supplyBusy} onBusy={setObmBusy}
           onImported={() => void queryClient.invalidateQueries({ queryKey: QUERY_KEY })} />
       )}
 
@@ -214,6 +222,8 @@ export function MedicationCatalog() {
           </Panel>
         </section>
       )}
+
+      <SupplyCatalogPanel disabled={medicationRunning || obmBusy} onRunningChange={setSupplyBusy} />
     </div>
   );
 }
