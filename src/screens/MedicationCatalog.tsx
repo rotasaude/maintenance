@@ -28,7 +28,7 @@ import { graphql } from "../gql";
 import { GraphQLRefusal, RequestRejected } from "../lib/errors";
 import { fileTooLarge, readFileBase64 } from "../lib/files";
 import {
-  IMPORT_RUNNING, OBM_FILE_TOO_LARGE, OBM_MAX_BYTES, OBM_OLD_API, REVIEW_PAGE, anvisaImportText, catalogImportText, importErrorText,
+  IMPORT_RUNNING, OBM_FILE_TOO_LARGE, OBM_MAX_BYTES, OBM_OLD_API, OLD_API_CODES, REVIEW_PAGE, anvisaImportText, catalogImportText, importErrorText,
   obmImportErrorText, obmImportText, parseStatusView, rejectedLineText, releaseText, reviewNote,
   type ObmPresentationView, type ObmRejectedLineView, type ReviewItemView
 } from "../lib/medications";
@@ -86,7 +86,6 @@ const QUERY_KEY = [ "platform", "medicationCatalog" ];
 const OBM_UNMATCHED_KEY = [ "platform", "obmUnmatched" ];
 const OBM_TITLE = "OBM — VMP e apresentações (AMPP)"; // proposta
 const OBM_PAGE = 50;
-const OLD_API_CODES = new Set([ "undefinedField" ]);
 
 function requestErrorText(err: unknown): string {
   if (err instanceof GraphQLRefusal && OLD_API_CODES.has(err.code)) {

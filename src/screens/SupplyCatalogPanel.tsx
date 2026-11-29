@@ -17,7 +17,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { gql } from "../lib/api";
 import { graphql } from "../gql";
 import { GraphQLRefusal } from "../lib/errors";
-import { REVIEW_PAGE } from "../lib/medications";
+import { OLD_API_CODES, REVIEW_PAGE } from "../lib/medications";
 import {
   groupCountsText, groupLabel, supplyImportText, supplyReleaseText, type SupplyReviewItemView
 } from "../lib/supplies";
@@ -47,7 +47,6 @@ const ImportSupplyCatalogMutation = graphql(`
 
 const TITLE = "Catálogo de materiais — CATMAT, classes 6515 e 6550 (todas as cidades do ambiente)";
 const QUERY_KEY = [ "platform", "supplyCatalog" ];
-const OLD_API_CODES = new Set([ "undefinedField" ]);
 const REVIEW_TITLE = "Materiais para revisar";
 const REVIEW_EMPTY = "nenhum material para revisar";
 const reviewTruncated = (n: number) => `mostrando os ${n} primeiros`;
