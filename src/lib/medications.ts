@@ -7,6 +7,8 @@ import type { Tone } from "../theme/tokens";
 import { fmtWhen } from "./analytics";
 
 export const REVIEW_PAGE = 50;
+// Códigos de recusa de um api que ainda não tem o campo (catálogo de medicamentos e de materiais).
+export const OLD_API_CODES = new Set([ "undefinedField" ]);
 
 export type ReleaseView = { id: string; importedAt: string; itemsCount: number; hiddenCount: number };
 export type ReviewItemView = { catmatCode: number; sourceDescription: string; parseStatus: string };
