@@ -58,6 +58,8 @@ type Documents = {
     "\n  mutation RevertProtocolActivation($citySlug: String!, $name: String!, $reason: String!, $code: String!, $expectedVersion: Int) {\n    revertProtocolActivation(citySlug: $citySlug, name: $name, reason: $reason, code: $code, expectedVersion: $expectedVersion) {\n      ok\n      revertedToVersion\n      errors { path message }\n    }\n  }\n": typeof types.RevertProtocolActivationDocument,
     "\n  query SignaturePlatform {\n    signatureProviders { key configured lastCheckAt lastCheckOk }\n    signerStatus { reachable version crlUpdatedAt }\n  }\n": typeof types.SignaturePlatformDocument,
     "\n  query SncrPlatform {\n    sncrStatus { configured reachable lastCheckAt simulatedAvailable }\n  }\n": typeof types.SncrPlatformDocument,
+    "\n  query SupplyCatalog($first: Int!) {\n    supplyCatalog {\n      currentRelease { id importedAt itemsCount hiddenCount }\n      groupCounts { group count }\n      reviewItems(first: $first) { catmatCode classCode pdmName description supplyUnit unitReview group sigtapCode }\n    }\n  }\n": typeof types.SupplyCatalogDocument,
+    "\n  mutation ImportSupplyCatalog {\n    importSupplyCatalog { ok releaseId added changed removed errors { path message } }\n  }\n": typeof types.ImportSupplyCatalogDocument,
     "\n  query MaintenanceTokens {\n    maintenanceTokens { id name access citySlugs expiresAt revokedAt lastUsedAt }\n  }\n": typeof types.MaintenanceTokensDocument,
     "\n  query CitiesForTokenScope { cities { slug name } }\n": typeof types.CitiesForTokenScopeDocument,
     "\n  mutation CreateMaintenanceToken($name: String!, $access: String!, $citySlugs: [String!], $expiresAt: ISO8601DateTime!, $code: String!) {\n    createMaintenanceToken(name: $name, access: $access, citySlugs: $citySlugs, expiresAt: $expiresAt, code: $code) {\n      ok secretOnce errors { path message }\n    }\n  }\n": typeof types.CreateMaintenanceTokenDocument,
@@ -108,6 +110,8 @@ const documents: Documents = {
     "\n  mutation RevertProtocolActivation($citySlug: String!, $name: String!, $reason: String!, $code: String!, $expectedVersion: Int) {\n    revertProtocolActivation(citySlug: $citySlug, name: $name, reason: $reason, code: $code, expectedVersion: $expectedVersion) {\n      ok\n      revertedToVersion\n      errors { path message }\n    }\n  }\n": types.RevertProtocolActivationDocument,
     "\n  query SignaturePlatform {\n    signatureProviders { key configured lastCheckAt lastCheckOk }\n    signerStatus { reachable version crlUpdatedAt }\n  }\n": types.SignaturePlatformDocument,
     "\n  query SncrPlatform {\n    sncrStatus { configured reachable lastCheckAt simulatedAvailable }\n  }\n": types.SncrPlatformDocument,
+    "\n  query SupplyCatalog($first: Int!) {\n    supplyCatalog {\n      currentRelease { id importedAt itemsCount hiddenCount }\n      groupCounts { group count }\n      reviewItems(first: $first) { catmatCode classCode pdmName description supplyUnit unitReview group sigtapCode }\n    }\n  }\n": types.SupplyCatalogDocument,
+    "\n  mutation ImportSupplyCatalog {\n    importSupplyCatalog { ok releaseId added changed removed errors { path message } }\n  }\n": types.ImportSupplyCatalogDocument,
     "\n  query MaintenanceTokens {\n    maintenanceTokens { id name access citySlugs expiresAt revokedAt lastUsedAt }\n  }\n": types.MaintenanceTokensDocument,
     "\n  query CitiesForTokenScope { cities { slug name } }\n": types.CitiesForTokenScopeDocument,
     "\n  mutation CreateMaintenanceToken($name: String!, $access: String!, $citySlugs: [String!], $expiresAt: ISO8601DateTime!, $code: String!) {\n    createMaintenanceToken(name: $name, access: $access, citySlugs: $citySlugs, expiresAt: $expiresAt, code: $code) {\n      ok secretOnce errors { path message }\n    }\n  }\n": types.CreateMaintenanceTokenDocument,
@@ -304,6 +308,14 @@ export function graphql(source: "\n  query SignaturePlatform {\n    signaturePro
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  query SncrPlatform {\n    sncrStatus { configured reachable lastCheckAt simulatedAvailable }\n  }\n"): (typeof documents)["\n  query SncrPlatform {\n    sncrStatus { configured reachable lastCheckAt simulatedAvailable }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query SupplyCatalog($first: Int!) {\n    supplyCatalog {\n      currentRelease { id importedAt itemsCount hiddenCount }\n      groupCounts { group count }\n      reviewItems(first: $first) { catmatCode classCode pdmName description supplyUnit unitReview group sigtapCode }\n    }\n  }\n"): (typeof documents)["\n  query SupplyCatalog($first: Int!) {\n    supplyCatalog {\n      currentRelease { id importedAt itemsCount hiddenCount }\n      groupCounts { group count }\n      reviewItems(first: $first) { catmatCode classCode pdmName description supplyUnit unitReview group sigtapCode }\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation ImportSupplyCatalog {\n    importSupplyCatalog { ok releaseId added changed removed errors { path message } }\n  }\n"): (typeof documents)["\n  mutation ImportSupplyCatalog {\n    importSupplyCatalog { ok releaseId added changed removed errors { path message } }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

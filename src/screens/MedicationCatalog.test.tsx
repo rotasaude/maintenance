@@ -30,13 +30,23 @@ function catalogReply(release: unknown = RELEASE, review: unknown[] = REVIEW) {
 
 type Route = (body: { query: string; variables: Record<string, unknown> }) => Promise<Response> | Response;
 
+// Módulo 27 (pré-voo P3): o painel de materiais tem consulta própria e fica
+// montado na tela; por padrão ele recebe o catálogo vazio, e um handler do
+// teste o sobrescreve.
+function supplyCatalogReply(supplyCatalog: unknown = { currentRelease: null, groupCounts: [], reviewItems: [] }) {
+  return reply(200, { data: { supplyCatalog } });
+}
+
 function route(fetchMock: ReturnType<typeof vi.fn>, handlers: Record<string, Route>) {
+  const all: Record<string, Route> = { "query SupplyCatalog": () => supplyCatalogReply(), ...handlers };
   fetchMock.mockImplementation((_url: string, init: RequestInit) => {
     const body = JSON.parse(init.body as string);
-    const name = Object.keys(handlers).find((op) => body.query.includes(op));
-    return Promise.resolve(name ? handlers[name](body) : reply(500, {}));
+    const name = Object.keys(all).find((op) => body.query.includes(op));
+    return Promise.resolve(name ? all[name](body) : reply(500, {}));
   });
 }
+
+const TITLE = "Catálogo de medicamentos — CATMAT, classe 6505 (todas as cidades do ambiente)";
 
 function renderScreen() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -194,7 +204,8 @@ describe("MedicationCatalog", () => {
     await user.click(await screen.findByRole("button", { name: "importar o CATMAT" }));
     await user.click(screen.getByRole("button", { name: "confirmar: importar o CATMAT agora" }));
     expect(await screen.findByRole("alert")).not.toBeNull();
-    await user.click(await screen.findByRole("button", { name: "atualizar" }));
+    const panel = screen.getByRole("region", { name: TITLE });
+    await user.click(await within(panel).findByRole("button", { name: "atualizar" }));
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   });
 
@@ -583,5 +594,134 @@ describe("MedicationCatalog — OBM", () => {
     expect(cached).not.toContain("123456");
     expect(cached).not.toContain(OBM_B64);
     expect(cached).not.toContain(FILE_NAME);
+  });
+});
+
+// --- Catálogo de materiais (módulo 27; pré-voo P3, P4, T2-2) ---
+const SUPPLY_TITLE = "Catálogo de materiais — CATMAT, classes 6515 e 6550 (todas as cidades do ambiente)";
+const IMPORT_RUNNING = "importando… pode levar alguns minutos — não feche esta aba";
+const SUPPLY_RELEASE = { id: "s1", importedAt: "2026-11-28T12:00:00Z", itemsCount: 4312, hiddenCount: 0 };
+
+async function disabled(container: HTMLElement, name: string): Promise<boolean> {
+  return ((await within(container).findByRole("button", { name })) as HTMLButtonElement).disabled;
+}
+
+async function startSupplyImport(user: ReturnType<typeof userEvent.setup>) {
+  const panel = await screen.findByRole("region", { name: SUPPLY_TITLE });
+  await user.click(await within(panel).findByRole("button", { name: "Importar catálogo de materiais" }));
+  await user.dblClick(within(panel).getByRole("button", { name: "confirmar: importar o catálogo de materiais agora" }));
+  return panel;
+}
+
+describe("MedicationCatalog — uma importação por vez entre as quatro (módulo 27)", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  it("com a de materiais pendente, CATMAT, Anvisa e OBM desabilitados e o aviso uma vez; o duplo clique manda uma mutation", async () => {
+    const user = userEvent.setup();
+    let finish: (r: Response) => void = () => {};
+    route(fetchMock, {
+      "query MedicationCatalog": () => catalogReply(),
+      "mutation ImportSupplyCatalog": () => new Promise<Response>((resolve) => { finish = resolve; })
+    });
+    renderScreen();
+    const panel = await startSupplyImport(user);
+
+    expect(await screen.findByText(IMPORT_RUNNING)).not.toBeNull();
+    expect(screen.getAllByText(IMPORT_RUNNING)).toHaveLength(1);
+    const medications = screen.getByRole("region", { name: TITLE });
+    expect(within(medications).getByText(IMPORT_RUNNING)).not.toBeNull();
+    expect(await disabled(medications, "importar o CATMAT")).toBe(true);
+    expect(await disabled(medications, "importar as listas da Anvisa")).toBe(true);
+    expect(await disabled(screen.getByRole("region", { name: OBM_SECTION }), "Importar OBM")).toBe(true);
+    expect(await disabled(panel, "…")).toBe(true);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls(fetchMock, "mutation ImportSupplyCatalog")).toHaveLength(1);
+
+    finish(reply(200, { data: { importSupplyCatalog: { ok: true, releaseId: "s2", added: 3, changed: 0, removed: 0, errors: [] } } }));
+    expect(await within(panel).findByText("Catálogo de materiais importado: 3 entraram, 0 mudaram, 0 saíram.")).not.toBeNull();
+    await waitFor(() => expect(screen.queryByText(IMPORT_RUNNING)).toBeNull());
+    expect(await disabled(medications, "importar o CATMAT")).toBe(false);
+    expect(await disabled(screen.getByRole("region", { name: OBM_SECTION }), "Importar OBM")).toBe(false);
+  });
+
+  it("com o CATMAT ou a Anvisa pendente, o de materiais fica desabilitado", async () => {
+    const user = userEvent.setup();
+    route(fetchMock, {
+      "query MedicationCatalog": () => catalogReply(),
+      "mutation ImportMedicationCatalog": () => new Promise<Response>(() => {})
+    });
+    renderScreen();
+    const panel = await screen.findByRole("region", { name: SUPPLY_TITLE });
+    expect(await disabled(panel, "Importar catálogo de materiais")).toBe(false);
+    await user.click(await screen.findByRole("button", { name: "importar o CATMAT" }));
+    await user.click(screen.getByRole("button", { name: "confirmar: importar o CATMAT agora" }));
+    await screen.findByRole("status");
+    expect(await disabled(panel, "Importar catálogo de materiais")).toBe(true);
+    cleanup();
+
+    route(fetchMock, {
+      "query MedicationCatalog": () => catalogReply(),
+      "mutation ImportAnvisaLists": () => new Promise<Response>(() => {})
+    });
+    renderScreen();
+    await user.click(await screen.findByRole("button", { name: "importar as listas da Anvisa" }));
+    await user.click(screen.getByRole("button", { name: "confirmar: importar as listas da Anvisa agora" }));
+    await screen.findByRole("status");
+    expect(await disabled(screen.getByRole("region", { name: SUPPLY_TITLE }), "Importar catálogo de materiais")).toBe(true);
+  });
+
+  it("com o OBM pendente, o de materiais fica desabilitado", async () => {
+    const user = userEvent.setup();
+    route(fetchMock, {
+      "query MedicationCatalog": () => catalogReply(),
+      "mutation ImportObmCatalog": () => new Promise<Response>(() => {})
+    });
+    renderScreen();
+    const { section } = await chooseAndType(user, obmFile(), "123456");
+    await user.click(within(section).getByRole("button", { name: "Importar OBM" }));
+    await screen.findByRole("status");
+    expect(await disabled(screen.getByRole("region", { name: SUPPLY_TITLE }), "Importar catálogo de materiais")).toBe(true);
+  });
+
+  it("ok: false com import_in_progress: a frase, no painel de materiais", async () => {
+    const user = userEvent.setup();
+    route(fetchMock, {
+      "query MedicationCatalog": () => catalogReply(),
+      "query SupplyCatalog": () => supplyCatalogReply({ currentRelease: SUPPLY_RELEASE, groupCounts: [], reviewItems: [] }),
+      "mutation ImportSupplyCatalog": () => reply(200, { data: { importSupplyCatalog: {
+        ok: false, releaseId: null, added: null, changed: null, removed: null,
+        errors: [ { path: "catalog", message: "import_in_progress" } ]
+      } } })
+    });
+    renderScreen();
+    const panel = await startSupplyImport(user);
+    expect((await within(panel).findByRole("alert")).textContent).toBe("já há uma importação em andamento — espere ela terminar");
+    expect(within(panel).getByText("importado em 28/11/2026, 09:00 · 4.312 itens")).not.toBeNull();
+  });
+
+  it("api sem o 19c: o catálogo de medicamentos cai e o de materiais continua de pé", async () => {
+    route(fetchMock, {
+      "query MedicationCatalog": () => reply(200, {
+        errors: [ {
+          message: "Field 'medicationCatalog' doesn't exist on type 'Query'",
+          extensions: { code: "undefinedField", typeName: "Query", fieldName: "medicationCatalog" }
+        } ]
+      }),
+      "query SupplyCatalog": () => supplyCatalogReply({ currentRelease: SUPPLY_RELEASE, groupCounts: [ { group: "lancet", count: 12 } ], reviewItems: [] })
+    });
+    renderScreen();
+    const medications = screen.getByRole("region", { name: TITLE });
+    expect((await within(medications).findByRole("alert")).textContent)
+      .toMatch(/o api do módulo 19c precisa subir antes do maintenance/);
+    const panel = screen.getByRole("region", { name: SUPPLY_TITLE });
+    expect(await within(panel).findByText("importado em 28/11/2026, 09:00 · 4.312 itens")).not.toBeNull();
+    expect(within(panel).getByText("lanceta: 12")).not.toBeNull();
+    expect(await disabled(panel, "Importar catálogo de materiais")).toBe(false);
+    expect(within(panel).queryByRole("alert")).toBeNull();
   });
 });
