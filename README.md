@@ -532,6 +532,35 @@ utilizável. O catálogo de medicamentos que a receita usa é da plataforma e fi
 na tela **Medicamentos**. Ordem de deploy: api → dashboard → maintenance;
 contra um api sem o 19c, só a tela Medicamentos mostra o aviso.
 
+**Insumos na farmácia (módulo 27).** Dois interruptores na aba
+**Funcionalidades**. `pharmacy_supplies` ("Insumos na farmácia") exige
+`pharmacy`; sem ele, a linha diz "farmácia e almoxarifado (pharmacy)
+desligada" e, em `supply_programs`, "insumos na farmácia (pharmacy_supplies)
+desligados". `supply_programs` ("Programas de insumos (diabetes e estomia)")
+exige `pharmacy_supplies` e `clinical_record`; sem o prontuário, a linha diz
+"prontuário da atenção primária (clinical_record) desligado". A aba não liga nem desliga um pelo outro:
+desligar `pharmacy_supplies` deixa `supply_programs` como "ligada, falta
+pré-requisito". Os dois existem em todos os ambientes, sem simulado. A bolsa de
+estomia no faturamento exige também `procedure_billing`, o que é conferido na
+entrega e não no interruptor. Na tela **Medicamentos**, o painel "Catálogo de
+materiais" tem o botão "Importar catálogo de materiais", com uma confirmação e
+sem código TOTP: traz do CATMAT (Compras.gov) as classes 6515 e 6550, diz o que
+entrou, mudou e saiu, e dá a cada material um grupo pela regra do PDM, que fica
+no YAML do api (a frase mostra a contagem de todos os grupos, inclusive os
+zerados). A revisão é só leitura: lista os materiais de "outro material" e os
+com a unidade a conferir, e a correção é na regra do api, que vale depois do
+deploy ou do reinício do api. Uma importação por vez entre as da tela. Em
+produção a carga é pela rake `supplies:import_catmat`, do operador, e não
+por aqui. A importação fica na Auditoria como
+`maintenance.supply_catalog.imported`, só com ids e contagens. Cotas,
+inscrições nos programas, comodato e o ponto de estomia são da cidade, no
+dashboard, e nenhum desses dados passa por aqui. Ordem de deploy: api, depois
+dashboard e maintenance; contra um api sem o 27, o painel de materiais diz
+"esta API ainda não tem o catálogo de materiais — o api do módulo 27 precisa
+subir antes do maintenance". O teste do catálogo público que proíbe
+"insumo|material" muda no fechamento do módulo, no `apps/catalog` (§8), e não
+aqui.
+
 > **Ordem de deploy:** o `api` sobe **antes** do maintenance. Contra um api
 > sem os campos do módulo 16, a validação recusa a consulta da aba
 > Funcionalidades, e só ela mostra o aviso; o topo e as outras abas seguem.
