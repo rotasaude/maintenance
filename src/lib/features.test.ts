@@ -502,3 +502,32 @@ describe("módulo 27 — insumos", () => {
     expect(featureLabel("zoonoses")).toBe("Centro de zoonoses");
   });
 });
+
+describe("módulo 26b — regulação por laudo", () => {
+  const SIGTAP = "SIGTAP da competência incompleta — falta o financiamento (o operador carrega a tabela completa do DATASUS no api)";
+  const REG = "regulação municipal (care_regulation) desligada ou incompleta";
+
+  it("rótulo do interruptor", () => {
+    expect(featureLabel("care_regulation_apac")).toBe("Regulação por laudo (APAC, OCI e AIH)");
+  });
+
+  it("frase do financiamento da SIGTAP", () => {
+    expect(missingText("sigtap_billing_data_missing")).toBe(SIGTAP);
+  });
+
+  it("care_regulation_disabled segue como está (guarda: o 26b não a muda)", () => {
+    expect(missingText("care_regulation_disabled")).toBe(REG);
+  });
+
+  it("missingSummary junta as duas frases", () => {
+    expect(missingSummary([ "care_regulation_disabled", "sigtap_billing_data_missing" ])).toBe(`${REG}; ${SIGTAP}`);
+  });
+
+  it("código futuro volta cru", () => {
+    expect(missingText("sigtap_compatibility_missing")).toBe("sigtap_compatibility_missing");
+  });
+
+  it("care_regulation não muda", () => {
+    expect(featureLabel("care_regulation")).toBe("Regulação municipal");
+  });
+});
