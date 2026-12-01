@@ -3274,3 +3274,107 @@ describe("FeaturesTab — insumos na farmácia (módulo 27)", () => {
     expect(await screen.findByText("supply_catalog_missing")).not.toBeNull();
   });
 });
+
+describe("FeaturesTab — regulação por laudo (módulo 26b)", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+  beforeEach(() => { fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock); });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const SIGTAP = "SIGTAP da competência incompleta — falta o financiamento (o operador carrega a tabela completa do DATASUS no api)";
+  const REG = "regulação municipal (care_regulation) desligada ou incompleta";
+  const APAC_LABEL = "Regulação por laudo (APAC, OCI e AIH)";
+  const APAC_DESC = "Laudo, numeração da faixa da SES, teto do prestador e remessa da APAC, da OCI e do laudo de AIH";
+
+  const RG_ON: Feature = { key: "care_regulation",
+    description: "Regulação municipal: pedido de regulação na consulta, fila por cor e espera, ofertas e cotas por prestador e convivência com o sistema do estado",
+    enabled: true, usable: true, missing: [], changedAt: "2026-11-27T12:00:00Z", changedBy: "dev@local" };
+  const RG_OFF: Feature = { ...RG_ON, enabled: false, usable: false };
+  const APAC_OFF: Feature = { key: "care_regulation_apac", description: APAC_DESC,
+    enabled: false, usable: false, missing: [], changedAt: null, changedBy: null };
+  const APAC_ON: Feature = { ...APAC_OFF, enabled: true, usable: true, changedAt: "2026-11-30T12:00:00Z", changedBy: "dev@local" };
+  const APAC_NO_SIGTAP: Feature = { ...APAC_ON, usable: false, missing: [ "sigtap_billing_data_missing" ] };
+
+  function mockWithMutation(initial: Feature[], after: Feature[], requested: Feature) {
+    let listed = initial;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      const body = bodyOf([ url, init ]);
+      if (body.query.includes("mutation SetCityFeature")) {
+        listed = after;
+        return Promise.resolve(reply(200, { data: { setCityFeature: { ok: true, errors: [], feature: requested } } }));
+      }
+      return Promise.resolve(featuresReply(listed));
+    });
+  }
+
+  it("aparece com o nome em português e a descrição do api", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(featuresReply([ RG_ON, APAC_OFF ])));
+    renderTab();
+
+    expect(await screen.findByText("care_regulation_apac")).not.toBeNull();
+    expect(screen.getByText(APAC_LABEL)).not.toBeNull();
+    expect(screen.getByText(APAC_DESC)).not.toBeNull();
+    expect(document.body.textContent).not.toMatch(/undefined|null/);
+  });
+
+  it("ligar sem a SIGTAP completa: a frase do financiamento", async () => {
+    const user = userEvent.setup();
+    mockWithMutation([ RG_ON, APAC_OFF ], [ RG_ON, APAC_NO_SIGTAP ], APAC_NO_SIGTAP);
+    renderTab();
+
+    const row = (await screen.findByText("care_regulation_apac")).closest("tr") as HTMLElement;
+    await user.click(within(row).getByRole("button", { name: "ligar" }));
+    await user.click(await screen.findByRole("button", { name: "confirmar: ligar care_regulation_apac" }));
+    await waitFor(() => expect(calls(fetchMock, "mutation SetCityFeature")).toHaveLength(1));
+    expect(bodyOf(calls(fetchMock, "mutation SetCityFeature")[0]).variables)
+      .toEqual({ citySlug: "sp", key: "care_regulation_apac", enabled: true });
+    expect(await screen.findByText("ligada, falta pré-requisito")).not.toBeNull();
+    expect(screen.getByText(SIGTAP)).not.toBeNull();
+    // a linha da regulação segue utilizável: a asserção vale só para a linha do 26b
+    const apacRow = screen.getByText("care_regulation_apac").closest("tr") as HTMLElement;
+    expect(within(apacRow).queryByText("ligada e utilizável")).toBeNull();
+  });
+
+  it("desligar a regulação deixa o 26b ligado, com o motivo", async () => {
+    const user = userEvent.setup();
+    const RG_OFF_NOW: Feature = { ...RG_OFF, changedAt: "2026-11-30T13:00:00Z", changedBy: "dev@local" };
+    mockWithMutation([ RG_ON, APAC_ON ], [ RG_OFF_NOW, { ...APAC_ON, usable: false, missing: [ "care_regulation_disabled" ] } ], RG_OFF_NOW);
+    renderTab();
+
+    const row = (await screen.findByText("care_regulation")).closest("tr") as HTMLElement;
+    await user.click(within(row).getByRole("button", { name: "desligar" }));
+    await user.click(await screen.findByRole("button", { name: "confirmar: desligar care_regulation" }));
+    expect(await screen.findByText(REG)).not.toBeNull();
+    expect(calls(fetchMock, "mutation SetCityFeature")).toHaveLength(1);
+    expect(bodyOf(calls(fetchMock, "mutation SetCityFeature")[0]).variables)
+      .toEqual({ citySlug: "sp", key: "care_regulation", enabled: false });
+    expect(screen.getByText("ligada, falta pré-requisito")).not.toBeNull();
+    expect(document.body.textContent).not.toMatch(/apaga|exclu/i);
+  });
+
+  it("sem regulação e sem SIGTAP: as duas frases", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(featuresReply([
+      RG_OFF, { ...APAC_ON, usable: false, missing: [ "care_regulation_disabled", "sigtap_billing_data_missing" ] }
+    ])));
+    renderTab();
+
+    expect(await screen.findByText(`${REG}; ${SIGTAP}`)).not.toBeNull();
+  });
+
+  it("api sem o 26b: nenhuma chave nova", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(featuresReply([ RG_ON ])));
+    renderTab();
+
+    expect(await screen.findByText("care_regulation")).not.toBeNull();
+    expect(screen.queryByText("care_regulation_apac")).toBeNull();
+    expect(screen.getByText("Regulação municipal")).not.toBeNull();
+  });
+
+  it("missing desconhecido do 26b aparece cru", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(featuresReply([
+      { ...APAC_ON, usable: false, missing: [ "sigtap_compatibility_missing" ] }
+    ])));
+    renderTab();
+
+    expect(await screen.findByText("sigtap_compatibility_missing")).not.toBeNull();
+  });
+});

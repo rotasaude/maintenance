@@ -561,6 +561,22 @@ subir antes do maintenance". O teste do catálogo público que proíbe
 "insumo|material" muda no fechamento do módulo, no `apps/catalog`, e não
 aqui.
 
+**Regulação por laudo (módulo 26b).** Um interruptor na aba
+**Funcionalidades**: `care_regulation_apac` ("Regulação por laudo (APAC, OCI e
+AIH)"). Exige `care_regulation` ligada e a SIGTAP com o financiamento
+carregado; sem a regulação, a linha diz "regulação municipal (care_regulation)
+desligada ou incompleta" (Q14), e sem a carga a linha diz "SIGTAP da
+competência incompleta — falta o financiamento (o operador carrega a tabela
+completa do DATASUS no api)" (Q13 e Q14). Sem a carga completa da SIGTAP
+(financiamento, valores SH e SP, compatibilidades), a chave fica "ligada, falta
+pré-requisito", e quem carrega a tabela é o api, não esta tela. As faixas de
+numeração, o momento da autorização, a FPO e os arquivos (a remessa APAC e a
+fila nominal da OCI) são da cidade, no dashboard, e nenhum desses dados passa
+por aqui. A aba não liga nem desliga um interruptor pelo outro. Desligar não
+apaga autorização, número nem reserva: o pedido por laudo só deixa de ser
+aceito. Ordem de deploy: api, depois dashboard e maintenance; contra um api sem
+o 26b, a chave só não aparece.
+
 > **Ordem de deploy:** o `api` sobe **antes** do maintenance. Contra um api
 > sem os campos do módulo 16, a validação recusa a consulta da aba
 > Funcionalidades, e só ela mostra o aviso; o topo e as outras abas seguem.
