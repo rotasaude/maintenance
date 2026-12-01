@@ -94,7 +94,9 @@ const MISSING_LABELS: Record<string, string> = {
   pharmacy_supplies_disabled: "insumos na farmácia (pharmacy_supplies) desligados",
   // O api não conseguiu ler o banco da cidade: usable vem false sem que se
   // saiba o que de fato falta (contratos §3). O liga/desliga continua.
-  city_unreachable: "banco da cidade inalcançável — não deu para conferir"
+  city_unreachable: "banco da cidade inalcançável — não deu para conferir",
+  // Módulo 26b: care_regulation_apac exige care_regulation e a SIGTAP com financiamento (sigtap_billing_data_missing); a numeração, a FPO e os arquivos são da cidade, no dashboard.
+  sigtap_billing_data_missing: "SIGTAP da competência incompleta — falta o financiamento (o operador carrega a tabela completa do DATASUS no api)"
 };
 
 // Nome em português de algumas chaves do catálogo (a chave crua continua na tela).
@@ -181,7 +183,9 @@ const FEATURE_LABELS: Record<string, string> = {
   rnds_regulation: "Envio da regulação à RNDS",
   // Módulo 27 (insumos): ver o comentário de MISSING_LABELS.
   pharmacy_supplies: "Insumos na farmácia",
-  supply_programs: "Programas de insumos (diabetes e estomia)"
+  supply_programs: "Programas de insumos (diabetes e estomia)",
+  // Módulo 26b: care_regulation_apac exige care_regulation e a SIGTAP com financiamento (sigtap_billing_data_missing); a numeração, a FPO e os arquivos são da cidade, no dashboard.
+  care_regulation_apac: "Regulação por laudo (APAC, OCI e AIH)"
 };
 
 export function featureLabel(key: string): string | null {
