@@ -4,3 +4,14 @@ dist
 test-results
 playwright-report
 .env*.local
+
+# artefatos de agente/IA — não versionar
+.superpowers/
+.claude/
+.claude-artifacts/
+.cycle/
+.agents/
+.test-runs/
+.specstory/
+CLAUDE.md
+AGENTS.md
